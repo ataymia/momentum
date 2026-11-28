@@ -7,7 +7,11 @@ import { holdNodeId, nodeLotBalance, warehouseAvailable } from "../../lib/invent
 import { GOLDEN_EAGLE_SKUS } from "../../lib/product-catalog";
 import { useInventoryLedger } from "../../lib/inventory-ledger-context";
 import type { InventoryLot } from "../../lib/types";
-import { useWorkspace } from "../../lib/workspace-context";
+import { COMMERCIAL_KEY, useWorkspace } from "../../lib/workspace-context";
+import { INVENTORY_LEDGER_STORAGE_KEY } from "../../lib/inventory-ledger";
+import { momentumStorage } from "../../lib/persistence";
+import { currentFirebaseSession } from "../../lib/firebase-auth-rest";
+import { firebaseFunctionUrl } from "../../lib/firebase-functions";
 import { Button, Field, Modal, PageHeader, Section, StatusPill, formatDate } from "../ui";
 
 const LiveQaSkuManager=lazy(()=>import("../inventory/live-qa-sku-manager").then(m=>({default:m.LiveQaSkuManager})));
@@ -32,6 +36,7 @@ export function InventoryPage() {
   const [receiptLocation,setReceiptLocation]=useState("Phoenix warehouse");
   const [quickError,setQuickError]=useState("");
   const [quickNotice,setQuickNotice]=useState("");
+  const [quickBusy,setQuickBusy]=useState(false);
   useEffect(()=>{if(focusId)window.sessionStorage.removeItem("momentum-focus-record");if(quickIntent)window.sessionStorage.removeItem("momentum-inventory-intent")},[focusId,quickIntent]);
   const selectedLot = scope.inventory.find((lot) => lot.id === selectedLotId) ?? scope.inventory[0];
   const companyQtyFor=(lotId:string)=>ledger.nodes.filter((node)=>companyCustodyTypes.has(node.type)).reduce((sum,node)=>sum+nodeLotBalance(ledger,node.id,lotId),0);
@@ -52,8 +57,9 @@ export function InventoryPage() {
     setQuickOpen(true);
   };
   const updateQuickRow=(index:number,patch:Partial<QuickInventoryRow>)=>setQuickRows((rows)=>rows.map((row,rowIndex)=>rowIndex===index?{...row,...patch}:row));
-  const submitQuickAdd=(event:FormEvent)=>{
+  const submitQuickAdd=async(event:FormEvent)=>{
     event.preventDefault();
+    if(quickBusy)return;
     setQuickError("");
     if(currentUser?.role!=="Administrator"){setQuickError("Only an Administrator can use quick inventory receipt.");return;}
     if(!isValidCalendarDateKey(receivedAt)){setQuickError("Choose a valid received date.");return;}
@@ -76,7 +82,7 @@ export function InventoryPage() {
       const lotCode=row.lotCode.trim();
       if(!lotCode){setQuickError(`${product}: enter the actual lot code or an internal receipt code before adding stock.`);return;}
       const normalizedCode=lotCode.toLowerCase();
-      if(existingCodes.has(normalizedCode)||batchCodes.has(normalizedCode)){setQuickError(`${product}: lot code ${lotCode} already exists or is repeated in this receipt.`);return;}
+      if((momentumStorage.mode()==="local"&&existingCodes.has(normalizedCode))||batchCodes.has(normalizedCode)){setQuickError(`${product}: lot code ${lotCode} already exists or is repeated in this receipt.`);return;}
       if(!isValidCalendarDateKey(row.bestBy)){setQuickError(`${product}: enter the best-by date printed for this lot.`);return;}
       if(row.bestBy<receivedAt){setQuickError(`${product}: best-by date cannot be earlier than the received date.`);return;}
       batchCodes.add(normalizedCode);
@@ -96,11 +102,30 @@ export function InventoryPage() {
     }
 
     if(!records.length){setQuickError("Enter a case quantity for at least one product.");return;}
-    const imported=importInventoryLots(records);
-    if(imported!==records.length){setQuickError(`Momentum accepted ${imported} of ${records.length} lots. Nothing else was retried automatically. Review existing lot codes and dates before trying the rejected rows again.`);return;}
-    setSelectedLotId(records[0].id);
-    setQuickNotice(`${totalCases} cases across ${records.length} product lot${records.length===1?"":"s"} were added to warehouse inventory.`);
-    setQuickOpen(false);
+    if(momentumStorage.mode()==="local"){
+      const imported=importInventoryLots(records);
+      if(imported!==records.length){setQuickError("Receipt not fully accepted. Review lot codes and dates before retrying.");return;}
+      setSelectedLotId(records[0].id);
+      setQuickNotice(totalCases+" cases added to local demonstration inventory.");
+      setQuickOpen(false);return;
+    }
+    setQuickBusy(true);
+    try{
+      const session=await currentFirebaseSession();
+      if(!session||session.uid!==currentUser.id)throw Error("Administrator session unavailable. Sign in again.");
+      const response=await fetch(firebaseFunctionUrl("receiveWarehouseInventory"),{
+        method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+session.idToken},
+        body:JSON.stringify({lots:records.map(r=>({product:r.product,lotCode:r.lotCode,receivedAt:r.receivedAt,bestBy:r.bestBy,location:r.location,cases:r.onHand}))}),
+      });
+      const result=await response.json().catch(()=>null) as {ok?:boolean;lots?:InventoryLot[];replayed?:boolean;message?:string}|null;
+      if(!response.ok||!result?.ok||!Array.isArray(result.lots)||result.lots.length!==records.length)
+        throw Error(result?.message||"Receipt not confirmed. Keep the same lot codes and retry only after reviewing Inventory.");
+      const sync=await momentumStorage.refreshKeys([COMMERCIAL_KEY,INVENTORY_LEDGER_STORAGE_KEY]);
+      setSelectedLotId(result.lots[0].id);
+      setQuickNotice((result.replayed?"Existing receipt confirmed: ":"Receipt saved: ")+totalCases+" cases across "+records.length+" lots."+(!sync.ok?" Reload Inventory to refresh your device. Do not create another receipt.":""));
+      setQuickOpen(false);
+    }catch(e){setQuickError(e instanceof Error?e.message:"Inventory receipt not confirmed.");}
+    finally{setQuickBusy(false);}
   };
 
   return (
@@ -133,7 +158,7 @@ export function InventoryPage() {
         )}
       </Section>
       {qaOpen&&<Suspense fallback={<p>Loading QA catalog…</p>}><LiveQaSkuManager open={qaOpen} onClose={()=>setQaOpen(false)}/></Suspense>}
-      <Modal open={quickOpen} title="Quick add inventory" description="Administrator-only opening receipt. Enter only quantities physically in company custody. Lot code and best-by date are required so inventory stays auditable and usable for fulfillment." onClose={()=>setQuickOpen(false)} footer={<><Button variant="ghost" onClick={()=>setQuickOpen(false)}>Cancel</Button><Button type="submit" form="quick-inventory-form" variant="primary">Add inventory</Button></>}>
+      <Modal open={quickOpen} title="Quick add inventory" description="Administrator-only opening receipt. Enter only quantities physically in company custody. Lot code and best-by date are required so inventory stays auditable and usable for fulfillment." onClose={()=>{if(!quickBusy)setQuickOpen(false)}} footer={<><Button variant="ghost" disabled={quickBusy} onClick={()=>setQuickOpen(false)}>Cancel</Button><Button type="submit" disabled={quickBusy} form="quick-inventory-form" variant="primary">{quickBusy?"Saving receipt…":"Add inventory"}</Button></>}>
         <form id="quick-inventory-form" className="form-grid" onSubmit={submitQuickAdd}>
           <Field label="Received date"><input type="date" required value={receivedAt} onChange={(event)=>setReceivedAt(event.target.value)}/></Field>
           <Field label="Receiving location"><input required value={receiptLocation} onChange={(event)=>setReceiptLocation(event.target.value)} placeholder="Phoenix warehouse"/></Field>
