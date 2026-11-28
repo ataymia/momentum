@@ -8,6 +8,9 @@ import {COMMERCIAL_KEY,useWorkspace} from "../../lib/workspace-context";
 import {useFirebaseSessionOptional} from "../../lib/firebase-session-context";
 import {firebaseFunctionUrl} from "../../lib/firebase-functions";
 import {momentumStorage} from "../../lib/persistence";
+import {INVENTORY_LEDGER_STORAGE_KEY} from "../../lib/inventory-ledger";
+import {DELIVERY_STORAGE_KEY} from "../../lib/delivery-engine";
+import {COMMERCE_STORAGE_KEY} from "../../lib/commerce-engine";
 import {DeliverySignaturePad} from "../delivery/signature-pad";
 import {Button} from "../ui";
 
@@ -89,7 +92,7 @@ export function RepSelfDelivery(){
         setMessage("Signed self-delivery verified in Momentum cloud. Invoice issuance and email remain subject to existing controls.");
       }else setMessage(selected.number+" updated and verified in Momentum cloud.");
       // The server owns all writes. Refresh only, never stage stale client records.
-      void momentumStorage.refreshKeys([COMMERCIAL_KEY]).catch(()=>undefined);
+      void momentumStorage.refreshKeys([COMMERCIAL_KEY,INVENTORY_LEDGER_STORAGE_KEY,DELIVERY_STORAGE_KEY,COMMERCE_STORAGE_KEY]).catch(()=>undefined);
     }catch(error){
       setMessage((error instanceof Error?error.message:"Cloud verification failed.")+
         " Check this order's current state before retrying. Do not duplicate an inventory or delivery action.");
