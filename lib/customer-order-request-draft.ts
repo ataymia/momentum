@@ -22,7 +22,7 @@ export function validateCustomerOrderDraft(
   return{ok:false,message:"Include 1 to 12 product lines."};
  if(note.trim().length>1000)
   return{ok:false,message:"Notes cannot exceed 1,000 characters."};
- const allowed=new Set(GOLDEN_EAGLE_SKUS.filter(sku=>sku.active&&!sku.testOnly)
+ const allowed=new Set(GOLDEN_EAGLE_SKUS.filter(sku=>sku.active&&!sku.testOnly&&!["test-drink-one","test-drink-two"].includes(sku.id))
   .map(sku=>sku.id));
  const seen=new Set<string>();
  let totalCases=0;
