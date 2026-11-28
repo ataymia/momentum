@@ -121,7 +121,8 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
     const order=commercial.find((item)=>txt(item.id)===orderId)||
       workspace.find((item)=>txt(item.id)===orderId);
     if(!order)return fail(404,"Order not found.");
-    if(txt(order.ownerId)!==actor)fail(403,"Only orders placed by you qualify for self-delivery.");
+    if(order.testOnly===true)fail(409,"Legacy virtual QA orders use their original workflow.");
+    if(!admin&&txt(order.ownerId)!==actor)fail(403,"Only orders placed by you qualify for self-delivery.");
     const copy=commercial.find((item)=>txt(item.id)===orderId);
     const second=workspace.find((item)=>txt(item.id)===orderId);
     if(copy&&second&&(txt(copy.status)!==txt(second.status)||
