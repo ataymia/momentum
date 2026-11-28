@@ -77,12 +77,11 @@ test("phone orders render readable cards while the sortable desktop table remain
   assert.match(layout,/import "\.\/mobile-sales-orders\.css"/);
 });
 
-test("administrators have a nonblank handoff instead of a representative self-delivery form",()=>{
+test("administrators use the same self-delivery form for their own orders",()=>{
   const hub=readFileSync("components/prototype/operations-hub.tsx","utf8");
   const view=readFileSync("components/orders/rep-self-delivery.tsx","utf8");
   assert(canVisitRoute(person("Administrator"),"/crm/self-delivery"));
-  assert.match(hub,/currentUser\?\.role==="Sales Representative"\s*\?<RepSelfDelivery\/>/);
-  assert.match(hub,/Administrator delivery oversight/);
+  assert.match(hub,/currentUser\?\.role==="Sales Representative"\|\|currentUser\?\.role==="Administrator"\s*\?<RepSelfDelivery\/>/);
+  assert.match(view,/\["Administrator","Sales Representative"\]\.includes\(currentUser\.role\)/);
   assert.match(hub,/Open Delivery Operations/);
-  assert.match(view,/if\(currentUser\?\.role!=="Sales Representative"\)return null/);
 });
