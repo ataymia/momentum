@@ -23,6 +23,8 @@ export const GOLDEN_EAGLE_SKUS: ProductSku[] = [
   { id: "ge-red-250ml-24", shortName: "Red", driverNickname: "Red", canSizeOz: 8.4, description: "0.25L (8.4oz) Golden Eagle RED Edition (24pack)", casePack: 24, historicalPurchaseOrderCases: 945, active: true },
   { id: "ge-blue-zero-250ml-24", shortName: "Blue", driverNickname: "Blue", canSizeOz: 8.4, description: "0.25L (8.4oz) Golden Eagle Blue (Zero) Edition (24pack)", casePack: 24, historicalPurchaseOrderCases: 540, active: true },
   { id: "ge-strawberry-250ml-24", shortName: "Strawberry", driverNickname: "Strawberry", canSizeOz: 8.4, description: "0.25L (8.4oz) Golden Eagle Strawberry Edition (24pack)", casePack: 24, historicalPurchaseOrderCases: 0, active: true },
+  { id: "test-drink-one", shortName: "Test Drink One", driverNickname: "Test Drink One", canSizeOz: 8.4, description: "Test Drink One", casePack: 24, active: true },
+  { id: "test-drink-two", shortName: "Test Drink Two", driverNickname: "Test Drink Two", canSizeOz: 8.4, description: "Test Drink Two", casePack: 24, active: true },
 ];
 
 /** Ephemeral view of Firestore's server-owned live QA product master.
