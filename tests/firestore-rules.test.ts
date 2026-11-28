@@ -1385,3 +1385,24 @@ describe("HR assignments are exclusively server-owned",()=>{
   }
  });
 });
+
+describe("Administrator directory visibility metadata",()=>{
+ test("only an active Administrator can hide and restore without deleting source records",async()=>{
+  const marker={id:"order-qa-order-1",kind:"order",recordId:"qa-order-1",hidden:true,
+   actorUid:ADMIN,reason:"Internal test cleanup",updatedAt:at};
+  const ref=doc(dbFor(ADMIN),"adminRecordVisibility",marker.id);
+  await assertSucceeds(setDoc(ref,marker));
+  await assertSucceeds(getDoc(ref));
+  await assertSucceeds(setDoc(ref,{...marker,hidden:false,reason:"Restore test record"}));
+  await assertFails(deleteDoc(ref));
+  await assertFails(setDoc(ref,{...marker,actorUid:REP}));
+  await assertFails(setDoc(ref,{...marker,kind:"invoice"}));
+  await assertFails(setDoc(ref,{...marker,amount:100}));
+  await assertFails(setDoc(ref,{...marker,reason:"short"}));
+  for(const who of [REP,MANAGER,OPS,ONBOARDING,null]){
+   const restricted=doc(dbFor(who),"adminRecordVisibility",marker.id);
+   await assertFails(getDoc(restricted));
+   await assertFails(setDoc(restricted,{...marker,actorUid:who}));
+  }
+ });
+});
