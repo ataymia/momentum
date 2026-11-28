@@ -1,6 +1,7 @@
 /* eslint-disable max-len, comma-spacing, space-before-blocks, indent, keyword-spacing, curly, key-spacing, brace-style, semi-spacing, one-var, space-before-function-paren */
 import {randomUUID} from "node:crypto";
 import {getFirestore} from "firebase-admin/firestore";
+import {catalog} from "./trusted-order-intake";
 import {lotEligibleForAutomaticDelivery} from "./inventory-lot-quality";
 
 type Row=Record<string,unknown>;
@@ -340,5 +341,63 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
       action==="claim"||action==="pack"?"Accepted":action==="load"?"Loaded":action==="depart"?"In transit":"Delivered",
       action==="complete"?stamp:undefined,
     );
+  });
+}
+
+/** Post ordinary warehouse lots and their receipt movements atomically.
+ * @param {string} actor Verified active administrator UID.
+ * @param {unknown} body Submitted receipt.
+ * @return {Promise<{lotIds:string[]}>} Confirmed lot references.
+ */
+export async function commitQuickInventoryReceipt(actor:string,body:unknown):Promise<{lotIds:string[]}>{
+  if(!actor||!obj(body)||!Array.isArray(body.lots)||!body.lots.length||body.lots.length>30)
+    return fail(400,"Choose between 1 and 30 inventory lots.");
+  const input=body.lots;
+  const stamp=at();
+  const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Phoenix",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const day=["year","month","day"].map(p=>parts.find(v=>v.type===p)?.value??"").join("-");
+  const validDate=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+  const codes=new Set<string>();
+  const additions=input.map((raw:unknown)=>{
+    if(!obj(raw))return fail(400,"Invalid lot.");
+    const product=txt(raw.product),lotCode=txt(raw.lotCode),receivedAt=txt(raw.receivedAt),bestBy=txt(raw.bestBy),location=txt(raw.location),quantity=num(raw.onHand);
+    if(!catalog.some(s=>s.description===product)||!lotCode||lotCode.length>120||codes.has(key(lotCode))||
+      !location||location.length>160||!Number.isSafeInteger(quantity)||quantity<1||quantity>100000||
+      !validDate(receivedAt)||!validDate(bestBy)||receivedAt>day||bestBy<receivedAt)
+      return fail(400,"Enter a unique lot code, catalog product, valid dates, location and positive case quantity.");
+    codes.add(key(lotCode));
+    return {id:uid("lot-receipt"),product,lotCode,receivedAt,bestBy,location,onHand:quantity,reserved:0,available:quantity,status:"Available"};
+  });
+  const db=getFirestore();
+  return db.runTransaction(async tx=>{
+    const refs=[paths.access(actor),paths.lots,paths.extraLots,paths.movements,paths.nodes,paths.locks].map(p=>db.doc(p));
+    const [access,base,extra,moves,nodes,locks]=await Promise.all(refs.map(ref=>tx.get(ref)));
+    if(access.data()?.role!=="Administrator"||access.data()?.accountState!=="Active")return fail(403,"Active administrator access is required.");
+    const locked=items(locks.data()).some(l=>txt(l.domain)==="Inventory"&&!l.releasedAt&&
+      (txt(l.startDate)<=day&&txt(l.endDate)>=day||additions.some(a=>txt(l.startDate)<=a.receivedAt&&txt(l.endDate)>=a.receivedAt)));
+    if(locked)return fail(409,"Inventory period is locked.");
+    const prior=[...items(base.data()),...items(extra.data())];
+    const oldMoves=items(moves.data());
+    const existing=additions.map(a=>prior.find(l=>key(txt(l.lotCode))===key(a.lotCode)));
+    if(existing.some(Boolean)){
+      if(existing.every((l,i)=>l&&l.product===additions[i].product&&l.onHand===additions[i].onHand&&l.receivedAt===additions[i].receivedAt&&l.bestBy===additions[i].bestBy&&l.location===additions[i].location&&oldMoves.some(m=>m.id==="opening-"+l.id&&m.quantity===additions[i].onHand)))
+        return {lotIds:existing.map(l=>txt(l?.id))};
+      return fail(409,"A lot code already exists. Review the original receipt before retrying.");
+    }
+    const savedNodes=items(nodes.data());
+    const required=[{id:warehouse,name:"Phoenix warehouse",type:"Warehouse",active:true},{id:"node-external",name:"Outside source",type:"External",active:true}];
+    for(const n of required){
+      const old=savedNodes.find(x=>x.id===n.id);
+      if(old&&(old.type!==n.type||old.active!==true))return fail(409,"Warehouse custody node requires reconciliation.");
+      if(!old)savedNodes.push(n);
+    }
+    const nextLots=[...items(extra.data()),...additions];
+    const nextMoves=[...oldMoves,...additions.map(a=>({id:"opening-"+a.id,lotId:a.id,product:a.product,quantity:a.onHand,type:"Receipt",fromNodeId:"node-external",toNodeId:warehouse,reason:"Administrator warehouse receipt",at:stamp,actorId:actor}))];
+    if(JSON.stringify(nextLots).length>700000||JSON.stringify(nextMoves).length>700000)return fail(409,"Inventory register capacity requires reconciliation.");
+    tx.set(refs[2],{items:nextLots});
+    tx.set(refs[3],{items:nextMoves});
+    tx.set(refs[4],{items:savedNodes});
+    tx.set(db.doc(paths.meta),{versions:{domains_commercial_fields_inventoryLots:stamp,domains_inventoryLedger_fields_movements:stamp,domains_inventoryLedger_fields_nodes:stamp}},{merge:true});
+    return {lotIds:additions.map(a=>a.id)};
   });
 }
