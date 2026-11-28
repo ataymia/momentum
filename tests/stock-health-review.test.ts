@@ -95,7 +95,7 @@ test("E06 self-delivery redesign preserves the trusted server-only workflow and 
   assert.match(view,/prototype-table/);
   assert.doesNotMatch(view,/postMovement\(/);
   assert.doesNotMatch(view,/createDeliveryTask\(/);
-  assert.match(hub,/if\(path==="\/crm\/self-delivery"\)return currentUser\?\.role==="Sales Representative"/);
+  assert.ok(hub.includes('if(path==="/crm/self-delivery")return currentUser&&["Sales Representative","Administrator"].includes(currentUser.role)'));
   assert.match(hub,/<RepSelfDelivery\/>/);
   assert.match(hub,/Administrator delivery oversight/);
   assert.match(routes,/Rep Self-Delivery.*state: "prototype"/);
