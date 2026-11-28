@@ -113,8 +113,8 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
     const saved=new Map(allPaths.map((path,index)=>[path,snapshots[index].data() as Row|undefined]));
     const rows=(path:string)=>items(saved.get(path));
     const access=saved.get(paths.access(actor));
-    if(txt(access?.role)!=="Sales Representative"||txt(access?.accountState)!=="Active")
-      fail(403,"Only active Sales Representatives can self-deliver orders.");
+    if(!["Administrator","Sales Representative"].includes(txt(access?.role))||txt(access?.accountState)!=="Active")
+      fail(403,"Only active Administrators and Sales Representatives can self-deliver their own orders.");
 
     const commercial=rows(paths.commercial),workspace=rows(paths.workspace);
     const order=commercial.find((item)=>txt(item.id)===orderId)||
@@ -255,7 +255,7 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
           txt(savedStaffNode.userId)!==actor))
         fail(409,"Rep inventory custody node is invalid.");
       if(!savedStaffNode){
-        set(paths.nodes,[...nodes,{id:staffNode,name:"Sales Rep custody",
+        set(paths.nodes,[...nodes,{id:staffNode,name:"Self-delivery custody",
           type:"Employee custody",active:true,userId:actor}]);
       }
       const planned=activeForOrder.map((reservation)=>({

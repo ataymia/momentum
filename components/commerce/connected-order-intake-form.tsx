@@ -7,13 +7,13 @@ import {submitConnectedOrderIntake,type OrderIntakeDraft} from "../../lib/fireba
 import {navigateToRoute} from "../../lib/navigation-store";
 import {MyConnectedOrderIntakes} from "./my-connected-order-intakes";
 
-const catalog=GOLDEN_EAGLE_SKUS.filter(s=>s.active&&!s.testOnly);
 type DraftLine={key:number;skuId:string;cases:string};
-const firstSku=catalog[0]?.id??"";
 
 /** Connected intake is NOT an order. No prices, tax, credit, delivery or stock posted. */
 export function ConnectedOrderIntakeForm(){
  const {scope,currentUser}=useWorkspace();
+ const catalog=GOLDEN_EAGLE_SKUS.filter(s=>s.active&&!s.testOnly&&(currentUser?.role==="Administrator"||!["test-drink-one","test-drink-two"].includes(s.id)));
+ const firstSku=catalog[0]?.id??"";
  const firebase=useFirebaseSessionOptional();
  const [accountId,setAccountId]=useState("");
  const [search,setSearch]=useState("");
@@ -29,7 +29,9 @@ export function ConnectedOrderIntakeForm(){
   [item.name,item.location,item.postalCode].join(" ").toLowerCase().includes(search.toLowerCase()))
   .sort((a,b)=>a.name.localeCompare(b.name));
  const seen=new Set(lines.map(line=>line.skuId));
- const validLines=lines.length>0&&lines.length<=12&&seen.size===lines.length&&lines.every(line=>
+ const pennyCount=lines.filter(line=>["test-drink-one","test-drink-two"].includes(line.skuId)).length;
+ const separatePriceGroup=pennyCount===0||pennyCount===lines.length;
+ const validLines=separatePriceGroup&&lines.length>0&&lines.length<=12&&seen.size===lines.length&&lines.every(line=>
   catalog.some(s=>s.id===line.skuId)&&/^[1-9]\d*$/.test(line.cases)&&
   Number.isSafeInteger(Number(line.cases))&&Number(line.cases)<=10000)&&
   lines.reduce((sum,line)=>sum+Number(line.cases),0)<=10000;
@@ -97,6 +99,7 @@ export function ConnectedOrderIntakeForm(){
     <button type="button" disabled={lines.length>=12||completedId!==""}
      onClick={()=>{setLines(rows=>[...rows,{key:nextLine,skuId:firstSku,cases:""}]);setNextLine(n=>n+1);}}>
      Add another product</button>
+    {!separatePriceGroup&&<p className="prototype-note">Test Drink One and Two are $0.01 per case. Order them separately from other products because the current invoice uses one case price.</p>}
     {!validLines&&<p className="prototype-note">Use distinct catalog products with whole-number positive case counts. Maximum 12 lines and 10,000 total cases per request.</p>}
    </section>
    <section className="prototype-panel"><h2>3. Commercial review notes</h2>

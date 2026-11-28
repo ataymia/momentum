@@ -137,3 +137,22 @@ test("Malformed source quantity and unsupported credit terms cannot silently gen
  const duplicate=(await items("domains/commerce/fields/invoices")).filter(i=>i.sourceIntakeId===id);
  assert.equal(duplicate.length,1);
 });
+
+test("Administrator penny-priced catalog drinks use ordinary approval and draft invoice without payment or stock deduction",async()=>{
+ await setup();
+ const fixture={accountId:account,note:"Catalog price regression",lines:[{skuId:"test-drink-one",cases:3},{skuId:"test-drink-two",cases:2}]};
+ await assert.rejects(()=>submitTrustedOrderIntake(rep,fixture,key("penny-rep")),e=>e.status===403);
+ await assert.rejects(()=>submitTrustedOrderIntake(admin,{...fixture,lines:[...fixture.lines,{skuId:"ge-original-250ml-24",cases:1}]},key("penny-mixed")),e=>e.status===403);
+ const submitted=await submitTrustedOrderIntake(admin,fixture,key("penny-admin"));
+ const result=await approve("penny-admin",submitted.intakeId);
+ assert.equal(result.status,"Approved");
+ const order=(await items("domains/commercial/fields/orders")).find(o=>o.id===result.orderId);
+ const invoice=(await items("domains/commerce/fields/invoices")).find(i=>i.id===result.invoiceId);
+ assert.equal(order.amount,0.05);
+ assert.equal(order.pricePerCase,0.01);
+ assert.deepEqual(order.lines.map(l=>l.product),["Test Drink One","Test Drink Two"]);
+ assert.equal(invoice.total,0.05);
+ assert.equal(invoice.status,"Draft");
+ assert.equal((await items("domains/commerce/fields/payments")).length,0);
+ assert.equal((await items("domains/workspace/fields/inventory")).length,0);
+});

@@ -8,6 +8,9 @@ import {COMMERCIAL_KEY,useWorkspace} from "../../lib/workspace-context";
 import {useFirebaseSessionOptional} from "../../lib/firebase-session-context";
 import {firebaseFunctionUrl} from "../../lib/firebase-functions";
 import {momentumStorage} from "../../lib/persistence";
+import {INVENTORY_LEDGER_STORAGE_KEY} from "../../lib/inventory-ledger";
+import {DELIVERY_STORAGE_KEY} from "../../lib/delivery-engine";
+import {COMMERCE_STORAGE_KEY} from "../../lib/commerce-engine";
 import {DeliverySignaturePad} from "../delivery/signature-pad";
 import {Button} from "../ui";
 
@@ -24,7 +27,7 @@ const stages:Record<Step,string>={
 export function RepSelfDelivery(){
   const {currentUser,scope}=useWorkspace();
   const firebase=useFirebaseSessionOptional();
-  const orders=useMemo(()=>currentUser?.role==="Sales Representative"?
+  const orders=useMemo(()=>currentUser&&["Administrator","Sales Representative"].includes(currentUser.role)?
     scope.orders.filter(order=>order.ownerId===currentUser.id&&
       ["Awaiting approval","Approved","Allocated","Out for delivery"].includes(order.status)):[],
   [scope.orders,currentUser]);
@@ -86,17 +89,17 @@ export function RepSelfDelivery(){
       setRecord(confirmed);
       if(step==="complete"){
         setStrokes([]);setRecipientName("");
-        setMessage("Signed self-delivery verified in Momentum cloud. Invoice email is queued separately and may arrive later.");
+        setMessage("Signed self-delivery verified in Momentum cloud. Invoice issuance and email remain subject to existing controls.");
       }else setMessage(selected.number+" updated and verified in Momentum cloud.");
       // The server owns all writes. Refresh only, never stage stale client records.
-      void momentumStorage.refreshKeys([COMMERCIAL_KEY]).catch(()=>undefined);
+      void momentumStorage.refreshKeys([COMMERCIAL_KEY,INVENTORY_LEDGER_STORAGE_KEY,DELIVERY_STORAGE_KEY,COMMERCE_STORAGE_KEY]).catch(()=>undefined);
     }catch(error){
       setMessage((error instanceof Error?error.message:"Cloud verification failed.")+
         " Check this order's current state before retrying. Do not duplicate an inventory or delivery action.");
       try{setRecord(await getState(selected.id));}catch{setRecord(null);}
     }finally{setBusy(false);}
   };
-  if(currentUser?.role!=="Sales Representative")return null;
+  if(!currentUser||!["Administrator","Sales Representative"].includes(currentUser.role))return null;
   const status=record?.taskStatus??"Unclaimed";
   const orderStatus=record?.orderStatus??selected?.status;
   let step:Step|null=null;

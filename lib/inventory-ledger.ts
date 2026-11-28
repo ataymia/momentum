@@ -75,7 +75,16 @@ export function normalizeInventoryLedger(input:unknown,data:WorkspaceData):Inven
     if(movement.type==="Disposal"&&to?.type!=="Disposed")return false;
     return true;
   }));
-  const movements=[...seed.movements,...storedMovements];
+  // A persisted opening receipt is the provenance for its lot. Keep the
+  // normal seed quantity exactly once; do not replace it with a conflicting row.
+  const openingReceipts=new Map((Array.isArray(state.movements)?state.movements:[]).filter(m=>m?.id?.startsWith("opening-")).map(m=>[m.id,m]));
+  const openingMovements=seed.movements.map(m=>{
+    const saved=openingReceipts.get(m.id);
+    return saved&&saved.lotId===m.lotId&&saved.product===m.product&&saved.quantity===m.quantity&&
+      saved.type==="Receipt"&&saved.fromNodeId===m.fromNodeId&&saved.toNodeId===m.toNodeId&&
+      saved.actorId&&saved.reason?.trim()&&validTimestamp(saved.at)?saved:m;
+  });
+  const movements=[...openingMovements,...storedMovements];
   const movementById=new Map(movements.map((movement)=>[movement.id,movement]));
 
   const reservations:InventoryReservation[]=[];const reservedByOrder=new Map<string,number>();
