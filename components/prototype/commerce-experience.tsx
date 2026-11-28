@@ -10,7 +10,10 @@ import {ApprovedIntakeOrders} from "../orders/approved-intake-orders";
 import {MyConnectedOrderIntakes} from "../commerce/my-connected-order-intakes";
 import {useMemo,useState} from "react";
 import {ArrowLeft,ArrowUpDown,ExternalLink,Search} from "lucide-react";
-import {useWorkspace} from "../../lib/workspace-context";
+import {COMMERCIAL_KEY,useWorkspace} from "../../lib/workspace-context";
+import {useFirebaseSessionOptional} from "../../lib/firebase-session-context";
+import {firebaseFunctionUrl} from "../../lib/firebase-functions";
+import {momentumStorage} from "../../lib/persistence";
 import {useInventoryLedger} from "../../lib/inventory-ledger-context";
 import {buildOrderCommerceEvidence} from "../../lib/order-commerce-evidence";
 import {invoiceReconciliationAlerts} from "../../lib/commerce-reconciliation-audit";
@@ -81,10 +84,12 @@ function CatalogSummary({data}:{data:{label:string;value:React.ReactNode}[]}){
 export function OrdersDirectory(){
   const {scope,data,currentUser}=useWorkspace();
   const [query,setQuery]=useState(""),[status,setStatus]=useState("all"),[from,setFrom]=useState(""),[to,setTo]=useState(""),[rep,setRep]=useState("all");
+  const [visibility,setVisibility]=useState<"visible"|"hidden"|"all">("visible");
   const sorter=useSort("placedAt");
   const accountById=useMemo(()=>new Map(scope.accounts.map(a=>[a.id,a])),[scope.accounts]);
   const userById=useMemo(()=>new Map(data.users.map(u=>[u.id,u.name])),[data.users]);
-  const rows=useMemo(()=>scope.orders.filter(o=>!o.testOnly)
+  const rows=useMemo(()=>scope.orders.filter(o=>!o.testOnly||(currentUser?.role==="Administrator"&&visibility!=="visible"))
+    .filter(o=>visibility==="all"||visibility==="hidden"?(visibility==="all"||Boolean(o.hiddenAt)||o.status==="Cancelled"):!o.hiddenAt&&o.status!=="Cancelled")
     .filter(o=>status==="all"||o.status===status)
     .filter(o=>rep==="all"||o.ownerId===rep||o.creditedRepId===rep)
     .filter(o=>(!from||o.placedAt.slice(0,10)>=from)&&(!to||o.placedAt.slice(0,10)<=to))
@@ -104,11 +109,12 @@ export function OrdersDirectory(){
         }
       };
       return compare(value(a),value(b),sorter.direction)||a.id.localeCompare(b.id);
-    }),[scope.orders,status,rep,from,to,query,accountById,userById,sorter.field,sorter.direction]);
+    }),[scope.orders,status,rep,from,to,query,accountById,userById,sorter.field,sorter.direction,visibility,currentUser?.role]);
   const options=[...new Set(scope.orders.filter(o=>!o.testOnly).map(o=>o.status))].sort();
   const repIds=[...new Set(scope.orders.flatMap(o=>[o.ownerId,o.creditedRepId].filter((id):id is string=>Boolean(id))))];
   return <div><Title title="Sales Orders" detail="Approved requests stay visible here, including those awaiting price verification. Prepared orders have linked draft invoices."/><ApprovedIntakeOrders/>{currentUser?.role==="Sales Representative"&&<MyConnectedOrderIntakes/>}
     {currentUser?.role!=="Customer"&&canCreateOrder(currentUser)&&<div className="prototype-page-actionbar"><button type="button" className="prototype-primary-action" onClick={()=>navigateToRoute("/sales/orders/new")}>Create sales order</button><span className="prototype-note">Connected orders begin as requests, become approved commercial intakes and then produce a priced sales order and draft invoice.</span></div>}
+    <div className="prototype-page-actionbar"><label>Order visibility<select value={visibility} onChange={e=>setVisibility(e.target.value as typeof visibility)}><option value="visible">Active and delivered</option><option value="hidden">Hidden / Canceled</option><option value="all">All orders</option></select></label>{currentUser?.role==="Administrator"&&<button type="button" onClick={()=>navigateToRoute("/crm/self-delivery")}>Self-delivery</button>}</div>
     <CatalogSummary data={[{label:"Visible orders",value:rows.length},{label:"Cases in filtered orders",value:rows.reduce((n,o)=>n+o.cases,0)},{label:"Non-cancelled order value",value:money(rows.filter(o=>o.status!=="Cancelled").reduce((n,o)=>n+o.amount,0))}]}/>
     <section className="prototype-panel"><Filters query={query} setQuery={setQuery} status={status} setStatus={setStatus} statusOptions={options} from={from} setFrom={setFrom} to={to} setTo={setTo} searchLabel="Search orders, accounts, rep" repOptions={repIds.map(id=>({id,name:userById.get(id)??id})).sort((a,b)=>a.name.localeCompare(b.name))} rep={rep} setRep={setRep}/>
       <div className="prototype-table-scroll momentum-order-desktop-table"><table className="prototype-table"><thead><tr>
@@ -159,8 +165,20 @@ export function OrdersDirectory(){
 
 export function OrderDetail({id}:{id:string}){
   const {scope,data,currentUser}=useWorkspace();const {commerce}=useCommerce();const {ledger}=useInventoryLedger();
-  const o=scope.orders.find(item=>item.id===id&&!item.testOnly);
+  const firebase=useFirebaseSessionOptional();
+  const [visibilityBusy,setVisibilityBusy]=useState(false),[visibilityNote,setVisibilityNote]=useState("");
+  const o=scope.orders.find(item=>item.id===id&&(!item.testOnly||currentUser?.role==="Administrator"));
   if(!o)return <Empty text="Order not found or not authorized."/>;
+  const changeVisibility=async()=>{
+    if(visibilityBusy||!firebase?.session?.idToken||currentUser?.role!=="Administrator")return;
+    setVisibilityBusy(true);setVisibilityNote("");
+    try{const response=await fetch(firebaseFunctionUrl("adminOrderVisibility"),{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+firebase.session.idToken},body:JSON.stringify({orderId:o.id,hidden:!o.hiddenAt})});
+      const receipt=await response.json() as {ok?:boolean;message?:string;hidden?:boolean};
+      if(!response.ok||!receipt.ok||receipt.hidden!==!o.hiddenAt)throw Error(receipt.message||"Visibility not confirmed.");
+      const sync=await momentumStorage.refreshKeys([COMMERCIAL_KEY]);
+      setVisibilityNote(sync.ok?(receipt.hidden?"Order hidden.":"Order restored."):"Saved to cloud; reload to verify the register.");
+    }catch(e){setVisibilityNote(e instanceof Error?e.message:"Visibility not confirmed.");}finally{setVisibilityBusy(false);}
+  };
   const account=scope.accounts.find(a=>a.id===o.accountId);
   const customerName=account?.name??"Account inaccessible";
   const evidence=buildOrderCommerceEvidence(o,commerce,ledger);
@@ -175,6 +193,9 @@ export function OrderDetail({id}:{id:string}){
     <CatalogSummary data={[{label:"Order status",value:o.status},{label:"Cases",value:o.cases},{label:"Order value",value:money(o.amount)}]}/>
     <div className="prototype-page-actionbar">
       {canEdit&&<button type="button" className="prototype-primary-action" onClick={()=>navigateToRoute("/sales/orders/"+encodeURIComponent(o.id)+"/edit")}>{o.status==="Draft"?"Correct and resubmit":"Edit order"}</button>}
+      {currentUser?.role==="Administrator"&&firebase?.session&&["Delivered","Paid","Cancelled"].includes(o.status)&&<button type="button" disabled={visibilityBusy} onClick={()=>void changeVisibility()}>{o.hiddenAt?"Unhide order":"Hide order"}</button>}
+      {currentUser?.role==="Administrator"&&!o.testOnly&&["Approved","Allocated","Out for delivery"].includes(o.status)&&<button type="button" onClick={()=>navigateToRoute("/crm/self-delivery")}>Deliver this order</button>}
+      {visibilityNote&&<p role="status">{visibilityNote}</p>}
       <OrderApprovalSummary order={o}/>
     </div>
     <div className="prototype-columns">
