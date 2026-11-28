@@ -52,7 +52,8 @@ export function normalizeCommercialState(input: unknown, data: WorkspaceData, to
   const baseAppointmentIds = new Set(data.appointments.map((record) => record.id));
   const baseActivityIds = new Set(data.activities.map((record) => record.id));
   const baseInventoryIds = new Set(data.inventory.map((record) => record.id));
-  const baseLotCodes = new Set(data.inventory.map((record) => record.lotCode.trim().toLowerCase()));
+  const lotIdentity=(product:string,code:string)=>JSON.stringify([canonicalProductDescription(product).trim().toLowerCase(),code.trim().toLowerCase()]);
+  const baseLotCodes = new Set(data.inventory.map((record) => lotIdentity(record.product,record.lotCode)));
 
   const accountPatches: Record<string, CommercialAccountPatch> = { ...seed.accountPatches };
   if (object(input.accountPatches)) for (const [accountId, raw] of Object.entries(input.accountPatches)) {
@@ -156,7 +157,7 @@ export function normalizeCommercialState(input: unknown, data: WorkspaceData, to
   const rawLots = Array.isArray(input.inventoryLots) ? input.inventoryLots : [];
   const inventoryLots = uniqueById(rawLots.flatMap((raw): InventoryLot[] => {
     if (!object(raw)) return [];
-    const id = text(raw.id); const lotCode = text(raw.lotCode); const status = text(raw.status); const onHand = Number(raw.onHand); const code = lotCode.toLowerCase();
+    const id = text(raw.id); const lotCode = text(raw.lotCode); const status = text(raw.status); const onHand = Number(raw.onHand); const code = lotIdentity(text(raw.product),lotCode);
     if (!id || baseInventoryIds.has(id) || !lotCode || seenLotCodes.has(code) || !text(raw.product) || !validDate(raw.receivedAt) || !validDate(raw.bestBy) || !wholeNonnegative(onHand) || Number(raw.reserved) !== 0 || !inventoryStatuses.has(status) || !text(raw.location)) return [];
     seenLotCodes.add(code);
     return [{ id, lotCode, product: canonicalProductDescription(text(raw.product)), receivedAt: text(raw.receivedAt), bestBy: text(raw.bestBy), onHand, reserved: 0, available: status === "Quality hold" ? 0 : onHand, status: status as InventoryLot["status"], location: text(raw.location), holdReason: optionalText(raw.holdReason) }];
