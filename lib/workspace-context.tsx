@@ -823,13 +823,14 @@ function EnhancedWorkspaceProvider({ children }: { children: ReactNode }) {
     // Quantity and lot provenance need a trusted warehouse receiving workflow.
     if(!demoMode||momentumStorage.mode()!=="local")return 0;
     if (!currentUser || !["Administrator", "Operations", "Warehouse"].includes(currentUser.role)) return 0;
-    const existingCodes = new Set(data.inventory.map((lot) => lot.lotCode.trim().toLowerCase()));
+    const lotIdentity=(product:string,code:string)=>JSON.stringify([(skuForProductName(product)?.description??product).trim().toLowerCase(),code.trim().toLowerCase()]);
+    const existingCodes = new Set(data.inventory.map((lot) => lotIdentity(lot.product,lot.lotCode)));
     const seenCodes = new Set(existingCodes);
     const valid: InventoryLot[] = [];
     for (const lot of lots) {
-      const code = lot.lotCode.trim().toLowerCase();
+      const code = lotIdentity(lot.product,lot.lotCode);
       const sku=skuForProductName(lot.product);
-      if (!code || !sku?.active || !lot.location.trim() || !Number.isInteger(lot.onHand) || lot.onHand < 0 || !Number.isFinite(lot.reserved) || lot.reserved !== 0 || !["Available", "Quality hold", "Low stock"].includes(lot.status) || !isValidCalendarDateKey(lot.receivedAt) || !isValidCalendarDateKey(lot.bestBy) || seenCodes.has(code)) continue;
+      if (!lot.lotCode.trim() || !sku?.active || !lot.location.trim() || !Number.isInteger(lot.onHand) || lot.onHand < 0 || !Number.isFinite(lot.reserved) || lot.reserved !== 0 || !["Available", "Quality hold", "Low stock"].includes(lot.status) || !isValidCalendarDateKey(lot.receivedAt) || !isValidCalendarDateKey(lot.bestBy) || seenCodes.has(code)) continue;
       seenCodes.add(code);
       valid.push({ ...lot, id: lot.id || uid("lot-import"), product: sku.description, location: lot.location.trim(), reserved: 0, available: lot.status === "Quality hold" ? 0 : lot.onHand });
     }
