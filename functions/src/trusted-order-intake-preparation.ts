@@ -1,6 +1,6 @@
 /* eslint-disable max-len, comma-spacing, key-spacing, indent, object-curly-spacing, curly, brace-style, keyword-spacing, arrow-parens, space-before-blocks, operator-linebreak, one-var */
 import {getFirestore,type Transaction,type Firestore} from "firebase-admin/firestore";
-import {OrderIntakeError,type OrderIntakeRecord} from "./trusted-order-intake";
+import {catalog,OrderIntakeError,type OrderIntakeRecord} from "./trusted-order-intake";
 
 type Row=Record<string,unknown>;
 type Terms="COD"|"Prepaid"|"Net 7"|"Net 15"|"Net 30"|"Custom";
@@ -36,7 +36,7 @@ export function parseManualPreparation(raw:unknown):ManualTerms|null{
  return{pricePerCase:raw.pricePerCase as number,terms,priceEvidence:evidence};
 }
 /** Prepare one canonical order plus one INTERNAL draft invoice atomically.
- * Source prices are never inferred from product catalog or provisional partner tiers.
+ * Fixed catalog prices are authoritative; other prices require approved account terms.
  * Auto-preparation uses only an explicitly ACTIVE account program and verified terms.
  * @param {Transaction} tx The same Firestore transaction as the approval decision.
  * @param {Firestore} db Project database.
@@ -111,30 +111,32 @@ export async function prepareApprovedIntakeInTransaction(
   throw new OrderIntakeError(409,"Net 30 requires a recorded approved credit decision.");
  if(manual?.terms==="Custom"&&!string(customer.customPaymentTerms))
   throw new OrderIntakeError(409,"Custom terms must be documented in the customer record.");
- if(!unitCents||!terms)return{status:"Needs pricing",message:"Confirm the authorized price per case and payment terms before creating the order and invoice."};
+ const fixedPrice=(id:string)=>{const sku=catalog.find(s=>s.skuId===id);return sku&&"fixedCaseCents" in sku?sku.fixedCaseCents:null;};
+ if((!unitCents&&intake.lines.some(l=>fixedPrice(l.skuId)===null))||!terms)return{status:"Needs pricing",message:"Confirm the authorized price per case and payment terms before creating the order and invoice."};
  if(!Array.isArray(intake.lines)||intake.lines.length<1||intake.lines.length>12||
    intake.lines.some(l=>!Number.isSafeInteger(l.cases)||l.cases<1||l.cases>10000||!string(l.description)))
   throw new OrderIntakeError(409,"Original request quantities or SKU identities need reconciliation.");
  const count=intake.lines.reduce((sum,l)=>sum+l.cases,0);
  if(count!==intake.totalCases||count>10000)throw new OrderIntakeError(409,"Request case totals differ from source lines.");
- const totalCents=count*unitCents;
+ const linePrices=intake.lines.map(l=>fixedPrice(l.skuId)??unitCents??0);
+ const totalCents=intake.lines.reduce((sum,l,i)=>sum+l.cases*linePrices[i],0);
  if(!Number.isSafeInteger(totalCents)||totalCents>10000000000)
   throw new OrderIntakeError(409,"Invoice total exceeds supported limits.");
- const amount=totalCents/100,price=unitCents/100;
+ const amount=totalCents/100,price=linePrices.every(p=>p===linePrices[0])?linePrices[0]/100:amount/count;
  const stamp=new Date().toISOString();
  const number="GE-"+idsuffix.slice(0,8).toUpperCase()+"-"+idsuffix.slice(-4).toUpperCase();
  if(orders.some(o=>o.number===number)||invoices.some(i=>i.number==="INV-"+number.replace(/^GE-/,"")))
   throw new OrderIntakeError(409,"Generated order or invoice number conflicts with existing records.");
  const orderLines=intake.lines.map((l,i)=>({
   id:orderId+"-line-"+(i+1),product:l.description,cases:l.cases,
-  pricePerCase:price,amount:l.cases*unitCents/100,inventoryAvailableAtOrder:0,
+  pricePerCase:linePrices[i]/100,amount:l.cases*linePrices[i]/100,inventoryAvailableAtOrder:0,
   lowStockApprovalRequired:true,
  }));
  const order={id:orderId,number,sourceIntakeId:intake.id,accountId:intake.accountId,cases:count,
   pricePerCase:price,amount,status:"Approved",placedAt:day,ownerId:owner,
   ...(creditedRepId?{creditedRepId}:{}),
   product:orderLines.length===1?orderLines[0].product:"Multiple products",
-  priceBasis:manual?"Admin-confirmed price: "+manual.priceEvidence:"Active account program: "+string(account.programPricingLabel),
+  priceBasis:intake.lines.every(l=>fixedPrice(l.skuId)!==null)?"Fixed catalog price":manual?"Admin-confirmed price: "+manual.priceEvidence:"Active account program: "+string(account.programPricingLabel),
   paymentStatus:"Not invoiced",inventoryAvailableAtOrder:0,lowStockApprovalRequired:true,lines:orderLines};
  const invoice={id:invoiceId,number:"INV-"+number.replace(/^GE-/,""),sourceIntakeId:intake.id,
   orderId,accountId:intake.accountId,issuedAt:stamp,createdAt:stamp,terms,
