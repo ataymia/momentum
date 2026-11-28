@@ -137,7 +137,7 @@ export function OrdersDirectory(){
         </div>
         {rows.map(order=><article className="momentum-mobile-order-card" key={order.id}>
           <div className="momentum-mobile-order-card__head">
-            <div><small>Order</small><Link url={"/sales/orders/"+encodeURIComponent(order.id)}>{order.number}</Link></div>
+            <div><small>Order</small><Link url={"/sales/orders/"+encodeURIComponent(order.id)}>{order.number}</Link>{visibility.enabled&&<button type="button" disabled={!visibility.ready||visibility.busy} onClick={()=>void visibility.change(order.id)}>{visibility.hidden(order.id)?"Restore record":"Hide record"}</button>}</div>
             <Status value={order.status}/>
           </div>
           <div className="momentum-mobile-order-card__customer">
