@@ -20,13 +20,15 @@ export type OrderIntakeRecord={
 type IntakeReceipt={intakeId:string;createdAt:string;status:OrderIntakeStage;replayed:boolean};
 export type CustomerIntakeReceiptRecord=Pick<OrderIntakeRecord,
  "id"|"accountId"|"requestedByUid"|"createdAt"|"status"|"lines"|"totalCases"> &{declineReason?:string};
-const catalog=[
+export const catalog=[
  {skuId:"ge-original-250ml-24",description:"0.25L (8.4oz) Golden Eagle Energy Drink (24pack)",casePack:24},
  {skuId:"ge-sugarfree-250ml-24",description:"0.25L (8.4oz) Golden Eagle SugarFree (24pack)",casePack:24},
  {skuId:"ge-tropical-250ml-24",description:"0.25L (8.4oz) Golden Eagle Tropical Edition (24pack)",casePack:24},
  {skuId:"ge-red-250ml-24",description:"0.25L (8.4oz) Golden Eagle RED Edition (24pack)",casePack:24},
  {skuId:"ge-blue-zero-250ml-24",description:"0.25L (8.4oz) Golden Eagle Blue (Zero) Edition (24pack)",casePack:24},
  {skuId:"ge-strawberry-250ml-24",description:"0.25L (8.4oz) Golden Eagle Strawberry Edition (24pack)",casePack:24},
+ {skuId:"test-drink-one",description:"Test Drink One",casePack:24},
+ {skuId:"test-drink-two",description:"Test Drink Two",casePack:24},
 ] as const;
 const skuMap=new Map<string,typeof catalog[number]>(catalog.map(s=>[s.skuId,s]));
 const text=(v:unknown)=>typeof v==="string"?v.trim():"";
@@ -128,6 +130,9 @@ export async function submitTrustedOrderIntake(
   if(text(actor?.accountState)!=="Active"||
    !["Administrator","Sales Manager","Sales Representative","Customer"].includes(role))
    throw new OrderIntakeError(403,"An active authorized account identity is required.");
+  const pennyProducts=draft.lines.filter(line=>["test-drink-one","test-drink-two"].includes(line.skuId));
+  if(pennyProducts.length&&(role!=="Administrator"||pennyProducts.length!==draft.lines.length))
+   throw new OrderIntakeError(403,"Test Drink One and Two are Administrator products. Order them separately from other products.");
   if(role==="Customer"&&
    !customerAccountIds(actor,directorySnap.data()).includes(draft.accountId))
    throw new OrderIntakeError(403,"This location is not assigned to your customer account.");
