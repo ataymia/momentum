@@ -64,7 +64,7 @@ describe("order-entry UI invariants", () => {
 });
 
 describe("SKU and inventory master invariants", () => {
-  test("canonical SKU names exactly match the approved six-SKU catalog", () => {
+  test("canonical SKU names match the six Golden Eagle products and two approved penny-priced products", () => {
     assert.deepEqual(GOLDEN_EAGLE_SKUS.map((sku) => sku.description), [
       "0.25L (8.4oz) Golden Eagle Energy Drink (24pack)",
       "0.25L (8.4oz) Golden Eagle SugarFree (24pack)",
@@ -72,12 +72,14 @@ describe("SKU and inventory master invariants", () => {
       "0.25L (8.4oz) Golden Eagle RED Edition (24pack)",
       "0.25L (8.4oz) Golden Eagle Blue (Zero) Edition (24pack)",
       "0.25L (8.4oz) Golden Eagle Strawberry Edition (24pack)",
+      "Test Drink One",
+      "Test Drink Two",
     ]);
   });
   test("historical PO quantities are reference only and cannot masquerade as current stock", () => {
     assert.match(HISTORICAL_PURCHASE_ORDER_POLICY, /never populate current on-hand/i);
     assert.match(PRODUCT_CATALOG_INVENTORY_POLICY, /verified physical inventory receipts/i);
-    assert.deepEqual(GOLDEN_EAGLE_SKUS.map((sku) => sku.historicalPurchaseOrderCases), [5400, 1890, 945, 945, 540, 0]);
+    assert.deepEqual(GOLDEN_EAGLE_SKUS.map((sku) => sku.historicalPurchaseOrderCases), [5400, 1890, 945, 945, 540, 0, undefined, undefined]);
   });
   test("wholesale barcode policy is case-level only", () => {
     assert.match(WHOLESALE_BARCODE_POLICY, /case barcodes only/i);
