@@ -405,6 +405,273 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create, update, delete: if false;
     }
+    // Administrator directory visibility only. Source financial and inventory records remain unchanged.
+    match /adminRecordVisibility/{markerId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['id','kind','recordId','hidden','actorUid','reason','updatedAt'])
+        && request.resource.data.keys().hasAll(['id','kind','recordId','hidden','actorUid','reason','updatedAt'])
+        && request.resource.data.kind in ['order','invoice','payment']
+        && request.resource.data.recordId is string
+        && request.resource.data.recordId.matches('^[A-Za-z0-9_-]{1,160}
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /liveTestProductNames/{nameHash} {
+      allow read, write: if false;
+    }
+    match /liveTestInventory/{skuId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /liveTestReceipts/{receiptId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /liveTestOrderReservations/{orderId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /liveTestOrderEvents/{eventId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /sandboxProducts/{skuId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /sandboxProductNames/{nameHash} {
+      allow read, write: if false;
+    }
+    match /sandboxInventory/{skuId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /sandboxOrders/{orderId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /sandboxInvoices/{invoiceId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /sandboxStockReceipts/{receiptId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Backend-only immutable event history for account-profile edits.
+    match /accountProfileEditEvents/{eventId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Server-authored billing/A-P contact updates: Administrator audit only.
+    // The browser cannot mint revisions, approval claims, or retry receipts.
+    match /customerContactUpdateAudit/{eventId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /customerContactUpdateKeys/{requestId} {
+      allow read, write: if false;
+    }
+
+    // Server-only idempotency receipts prevent replayed account creation.
+    match /accountCreationRequests/{requestId} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    // Review-only server notification candidates. Browsers cannot mint mail.
+    match /notificationCandidates/{candidateId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    // Server-projected operational email failures. Administrators may read,
+    // but no browser role can forge, edit, or delete them.
+    match /notificationAdminEvents/{eventId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /emailOutbox/{messageId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /emailSuppressions/{recipientId} {
+      allow read, write: if false;
+    }
+
+    match /salesVisitTargets/{uid}/weeks/{weekStart} {
+      allow read: if isAdmin() || (activeEmployee()
+        && (uid == request.auth.uid || manages(uid)));
+      allow create, update: if (isAdmin() || manages(uid))
+        && request.resource.data.keys().hasOnly(['userId','weekStart','target','updatedAt','updatedBy'])
+        && request.resource.data.userId == uid
+        && request.resource.data.weekStart == weekStart
+        && request.resource.data.target is int && request.resource.data.target >= 0
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+    // Administrator-readable blank-PDF template catalog; trusted function is the only writer.
+    match /hrTemplateCatalog/{templateId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /hrTemplateAudit/{auditId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /hrTemplateRegistrationKeys/{requestId} {
+      allow read, write: if false;
+    }
+    match /hrTemplateUploadRequests/{requestId} {
+      allow read, write: if false;
+    }
+
+    // Idempotency receipts for reviewer decisions are server-only.
+    match /commerceOrderIntakeReviewKeys/{requestId} {
+      allow read, write: if false;
+    }
+    // Immutable source decision audit. Only active Administrators may inspect.
+    match /commerceOrderIntakeReviewAudit/{eventId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // HR e-form receipt metadata never contains tax identifiers or document field values.
+    // Only the trusted server can create/update it after verifying the signing provider.
+    // Employees can query their own records using employeeUid == auth.uid; HR Administrators
+    // can review across employees. Managers, Marketing and customers cannot see other people.
+    match /hrSignedFormRecords/{recordId} {
+      allow get, list: if isAdmin() || (isEmployee()
+        && resource.data.employeeUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+    // Completed-document intake never writes the provider-attested signed form register.
+    // Originals await separate signature, I-9, tax and classification review.
+    match /hrOriginalIntakeRecords/{recordId} {
+      // Pending originals may be misfiled. No employee sees a file or metadata
+      // until a separate, legally validated release-to-worker workflow exists.
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /hrOriginalIntakeAudit/{eventId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    // A downloaded source PDF is necessary but not sufficient legal e-sign evidence.
+    // Review decisions are trusted-server-only, including Administrator clients.
+    match /hrOriginalReviewKeys/{requestId} {
+      allow read, write: if false;
+    }
+    match /hrOriginalReviewAudit/{eventId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    // Private document read evidence is server-only, with Administrator audit access.
+    match /hrOriginalIntakeReadAudit/{eventId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    // Untrusted clients cannot create or inspect signed-original retry reservations.
+    match /hrOriginalArchiveRequests/{requestId} {
+      allow read, write: if false;
+    }
+    // Server-owned, append-only audit events; no browser impersonation or deletion.
+    match /hrSignedFormAudit/{auditId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    function marketingEditor() {
+      return isActiveRole('Administrator') || isActiveRole('Marketing');
+    }
+    match /marketingAssetVersions/{versionId} {
+      allow read: if marketingEditor() || (isEmployee()
+        && resource.data.status == 'Approved' && resource.data.deleted == false);
+      allow create: if marketingEditor()
+        && request.resource.data.id == versionId
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.assetId is string
+        && request.resource.data.version is int && request.resource.data.version > 0
+        && request.resource.data.status == 'Draft'
+        && request.resource.data.deleted == false;
+      allow update: if marketingEditor()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status','updatedAt','updatedBy','deleted'])
+        && request.resource.data.status in ['Draft','Approved','Archived']
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+    match /marketingProductionRequests/{requestId} {
+      allow read: if marketingEditor() || (activeEmployee()
+        && resource.data.requesterId == request.auth.uid);
+      allow create: if activeEmployee()
+        && request.resource.data.id == requestId
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.history == [{'at': request.resource.data.createdAt, 'actorId': request.auth.uid, 'status': 'Requested'}]
+        && request.resource.data.requesterId == request.auth.uid
+        && request.resource.data.status == 'Requested'
+        && request.resource.data.quantity is int
+        && request.resource.data.quantity > 0
+        && request.resource.data.approvedVersionId == ''
+        && request.resource.data.draftVersionId == ''
+        && request.resource.data.ownerId == '';
+      allow update: if marketingEditor()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['ownerId','status','dueDate','draftVersionId','approvedVersionId','updatedAt','updatedBy','history'])
+        && request.resource.data.history == resource.data.history.concat([{'at': request.resource.data.updatedAt, 'actorId': request.auth.uid, 'status': request.resource.data.status}])
+        && request.resource.data.status in ['Requested','Assigned','Draft','Approval','Printing','Ready','Completed']
+        && request.resource.data.updatedBy == request.auth.uid
+        && (request.resource.data.approvedVersionId == '' ||
+          (get(/databases/$(database)/documents/marketingAssetVersions/$(request.resource.data.approvedVersionId)).data.status == 'Approved'
+          && get(/databases/$(database)/documents/marketingAssetVersions/$(request.resource.data.approvedVersionId)).data.deleted == false))
+        && (!(request.resource.data.status in ['Printing','Ready','Completed']) || request.resource.data.approvedVersionId != '');
+      allow delete: if false;
+    }
+
+    // --- engine state: shared shards ----------------------------------------
+
+    match /domains {
+`;
+
+const footer = `    }
+
+    // Anything not matched above is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+`;
+
+const shared = DOMAIN_SPECS.map(sharedBlock).join("\n\n");
+const perUser = DOMAIN_SPECS.map(userBlock).filter(Boolean).join("\n\n");
+
+const rules = `${header}${shared}
+    }
+
+    // --- engine state: per-user shards --------------------------------------
+
+    match /userDomains {
+
+${perUser}
+${footer}`;
+
+writeFileSync("firestore.rules", rules);
+console.log(`firestore.rules written: ${DOMAIN_SPECS.length} domains, ${rules.split("\n").length} lines`);
+)
+        && request.resource.data.id == markerId
+        && markerId == request.resource.data.kind + '-' + request.resource.data.recordId
+        && request.resource.data.hidden is bool
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 8
+        && request.resource.data.reason.size() <= 500
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedAt.size() <= 40;
+      allow delete: if false;
+    }
     match /liveTestProducts/{skuId} {
       allow get, list: if isAdmin();
       allow create, update, delete: if false;

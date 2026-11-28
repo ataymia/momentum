@@ -2,6 +2,7 @@
 
 /** Read-only inventory directories built on confirmed lot and custody ledgers. */
 import {useState} from "react";
+import {LiveQaSkuManager} from "../inventory/live-qa-sku-manager";
 import {ArrowDownUp,ArrowLeft,ExternalLink,Search} from "lucide-react";
 import {useWorkspace} from "../../lib/workspace-context";
 import {arizonaDateKey} from "../../lib/date-time";
@@ -56,7 +57,8 @@ function useInventoryRows(){
   });
 }
 export function InventoryDirectory(){
-  const {scope}=useWorkspace();const records=useInventoryRows();
+  const {scope,currentUser}=useWorkspace();const records=useInventoryRows();
+  const [qaOpen,setQaOpen]=useState(false);
   const [query,setQuery]=useState(""),[status,setStatus]=useState("all"),[product,setProduct]=useState("all"),[risk,setRisk]=useState("all");
   const [bestByFrom,setBestByFrom]=useState(""),[bestByThrough,setBestByThrough]=useState("");
   const sort=useSort("lotCode");
@@ -83,6 +85,8 @@ export function InventoryDirectory(){
     });
   const hdr=(key:string,label:string)=><Header key={key} field={key} label={label} active={sort.key===key} dir={sort.dir} onSort={sort.pick}/>;
   return <div><Title name="Inventory" detail="Lot-controlled stock availability, quality holds and warehouse balances from recorded custody movements."/>
+    {currentUser?.role==="Administrator"&&<div className="prototype-controls"><button type="button" onClick={()=>setQaOpen(true)}>Live QA products</button><span>Isolated virtual stock; never counted as real inventory.</span></div>}
+    {qaOpen&&<LiveQaSkuManager open={qaOpen} onClose={()=>setQaOpen(false)}/>} 
     <div className="prototype-metrics">
       <div><small>Visible lots</small><strong>{rows.length}</strong></div>
       <div><small>Warehouse cases on hand</small><strong>{fmt(rows.reduce((n,r)=>n+r.warehouseOnHand,0))}</strong></div>
