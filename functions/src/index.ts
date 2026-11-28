@@ -38,6 +38,7 @@ import {decideTrustedHrOriginalReview} from "./trusted-hr-original-review";
 import {submitTrustedHrLeave,TrustedHrLeaveError} from "./trusted-hr-leave-request";
 import {commitTrustedLeaveDecision,TrustedLeaveDecisionError} from "./trusted-hr-leave-decision";
 import {operateLiveTestProduct,LiveTestProductError} from "./live-test-product";
+import {receiveInventoryLots,InventoryReceiptError} from "./inventory-receipt";
 import {operateLocationPermissionRequest,LocationPermissionRequestError} from "./location-permission-request";
 
 initializeApp();
@@ -2289,3 +2290,20 @@ export {salesCRMClockStatus} from "./sales-inactivity";
 
 // B workstream: verified employee meeting service. Deployment requires owner approval.
 export {staffMeetingsApi} from "./staff-meetings";
+
+/** Existing Quick Add Inventory receipt, persisted with its opening custody movements. */
+export const receiveWarehouseInventory=onRequest({cors:true,region:"us-central1"},async(request,response)=>{
+ if(request.method!=="POST"){json(response,405,{ok:false,message:"POST required."});return;}
+ const authorization=request.headers.authorization??"";
+ const token=authorization.startsWith("Bearer ")?authorization.slice(7).trim():"";
+ if(!token){json(response,401,{ok:false,message:"Sign in first."});return;}
+ let actor:string;
+ try{actor=(await getAuth().verifyIdToken(token,true)).uid;}
+ catch{json(response,401,{ok:false,message:"Session expired. Sign in again."});return;}
+ try{const receipt=await receiveInventoryLots(actor,request.body);json(response,200,{ok:true,...receipt});}
+ catch(error){
+  if(error instanceof InventoryReceiptError){json(response,error.status,{ok:false,message:error.message});return;}
+  console.error("receiveWarehouseInventory failed",error);
+  json(response,502,{ok:false,message:"Receipt not confirmed. Check the original lot codes before retrying."});
+ }
+});
