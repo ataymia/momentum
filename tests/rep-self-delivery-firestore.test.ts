@@ -108,14 +108,19 @@ test("server self-delivery atomically verifies rep, approval, exact custody, sig
     const receipt=exportsObject.commitQuickInventoryReceipt as (uid:string,body:unknown)=>Promise<{lotIds:string[]}>;
     const visibility=exportsObject.commitAdminOrderVisibility as (uid:string,body:unknown)=>Promise<{hidden:boolean}>;
     await db.doc("userAccess/"+admin).set({role:"Administrator",accountState:"Active"});
-    const receiptBody={lots:["Test Drink 1","Test Drink 2"].map((product,i)=>({
-      product,lotCode:"EMULATOR-DRINK-"+(i+1),receivedAt:"2025-01-01",bestBy:"2099-12-31",
+    const receiptBody={requestId:"receipt-emulator-0001",lots:["Test Drink 1","Test Drink 2"].map(product=>({
+      product,lotCode:"15",receivedAt:"2025-01-01",bestBy:"2099-12-31",
       location:"Phoenix warehouse",onHand:1000,
     }))};
     await assert.rejects(()=>receipt(rep,receiptBody),/Active administrator/);
     const received=await receipt(admin,receiptBody);
     assert.equal(received.lotIds.length,2);
     assert.deepEqual((await receipt(admin,receiptBody)).lotIds,received.lotIds);
+    const additional={requestId:"receipt-emulator-0002",lots:receiptBody.lots.map(l=>({...l,onHand:200}))};
+    assert.deepEqual((await receipt(admin,additional)).lotIds,received.lotIds);
+    assert.deepEqual((await receipt(admin,additional)).lotIds,received.lotIds);
+    await assert.rejects(()=>receipt(admin,{...additional,lots:additional.lots.map(l=>({...l,onHand:201}))}),/different details/);
+    await assert.rejects(()=>receipt(admin,{requestId:"receipt-emulator-0003",lots:additional.lots.map(l=>({...l,bestBy:"2098-12-31"}))}),/already has best-by/);
     const extra=await db.doc(prefix+"commercial/fields/inventoryLots").get();
     assert.equal(extra.data()?.items.filter((l:{id:string})=>received.lotIds.includes(l.id)).length,2);
     const orderRef=db.doc(prefix+"commercial/fields/orders");
@@ -133,8 +138,9 @@ test("server self-delivery atomically verifies rep, approval, exact custody, sig
     const allMoves=(await db.doc(prefix+"inventoryLedger/fields/movements").get()).data()?.items??[];
     for(const lotId of received.lotIds){
       const posted=allMoves.filter((m:{lotId:string;type:string;relatedOrderId?:string})=>m.lotId===lotId);
-      assert.equal(posted.filter((m:{type:string})=>m.type==="Receipt").length,1);
-      assert.equal(posted.find((m:{type:string})=>m.type==="Receipt").quantity,1000);
+      const receipts=posted.filter((m:{type:string})=>m.type==="Receipt");
+      assert.equal(receipts.length,2);
+      assert.equal(receipts.reduce((sum:number,m:{quantity:number})=>sum+m.quantity,0),1200);
       assert.equal(posted.find((m:{type:string})=>m.type==="Delivery").quantity,1);
     }
     await assert.rejects(()=>visibility(rep,{orderId:adminOrder,hidden:true}),/Active administrator/);
