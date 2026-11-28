@@ -342,6 +342,9 @@ export type Order = {
   cancelledAt?: string;
   cancelledBy?: string;
   cancellationReason?: string;
+  /** Presentation-only visibility; source and financial records are retained. */
+  hiddenAt?: string;
+  hiddenBy?: string;
 };
 
 export type PlacementSource = "Physical count" | "Customer estimate" | "Demo POS feed";
