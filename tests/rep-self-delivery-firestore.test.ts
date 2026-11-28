@@ -7,7 +7,7 @@ const require=createRequire(new URL("../functions/package.json",import.meta.url)
 const {initializeApp,deleteApp}=require("firebase-admin/app");
 const {getFirestore}=require("firebase-admin/firestore");
 
-test("server self-delivery atomically verifies rep, approval, exact custody, signature and no duplicate posting",async()=>{
+for(const role of ["Sales Representative","Administrator"])test("server self-delivery verifies approval, exact custody and signature for "+role,async()=>{
   assert.ok(process.env.FIRESTORE_EMULATOR_HOST,"Run only against the Firestore emulator.");
   const path=new URL("../functions/src/rep-self-delivery.ts",import.meta.url).href;
   const deliveryModule=await import(path);
@@ -21,7 +21,7 @@ test("server self-delivery atomically verifies rep, approval, exact custody, sig
   const prefix="domains/";
   try{
     await Promise.all([
-      db.doc("userAccess/"+rep).set({role:"Sales Representative",accountState:"Active"}),
+      db.doc("userAccess/"+rep).set({role,accountState:"Active"}),
       db.doc("userAccess/"+stranger).set({role:"Sales Representative",accountState:"Active"}),
       db.doc(prefix+"commercial/fields/orders").set({items:[{
         id:orderId,number:"GE-REP-001",ownerId:rep,accountId:"acct-rep-1",
