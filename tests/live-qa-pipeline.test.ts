@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import {registerLiveTestSkus,skuForProductName,activeProductSkus} from "../lib/product-catalog";
 import {normalizeCommercialState} from "../lib/commercial-state";
 import {createCommerceSeed} from "../lib/commerce-engine";
@@ -66,4 +67,30 @@ test("QA approval transition cannot create even a review-only mail candidate",()
  const after={items:[{...qaOrder,status:"Approved"}]};
  assert.deepEqual(notificationCandidates("domains/commercial/fields/orders",
    before,after,"evt-qa-100","2026-10-28T20:00:00.000Z"),[]);
+});
+
+test("QA stock setup uses stable opening receipt ids and reads back virtual balances without touching physical inventory",()=>{
+ const source=readFileSync("components/inventory/live-qa-sku-manager.tsx","utf8");
+ const setup=source.slice(source.indexOf("const seedFixtures=async"),source.indexOf("const advance=async"));
+ assert.match(setup,/qa-live-workflow-fixture-a/);
+ assert.match(setup,/qa-live-workflow-fixture-b/);
+ assert.match(setup,/action:"receive",skuId:fixture\.skuId,cases:100,requestId:fixture\.skuId\+"-opening-100"/);
+ assert.match(setup,/getFirestoreDocument<QaStock>\("liveTestInventory\/"\+fixture\.skuId\)/);
+ assert.doesNotMatch(setup,/importInventoryLots|setFirestoreDocument|physical receipt/);
+ const directory=readFileSync("components/prototype/inventory-experience.tsx","utf8");
+ assert.match(directory,/<LiveQaSkuManager open=\{qaOpen\}/);
+});
+
+test("Admin hide/restore is only directory metadata and never deletes operational or financial data",()=>{
+ const source=readFileSync("lib/admin-record-visibility.ts","utf8");
+ const ui=readFileSync("components/prototype/commerce-experience.tsx","utf8");
+ assert.match(source,/currentUser\?\.role==="Administrator"/);
+ assert.match(source,/const collection="adminRecordVisibility"/);
+ assert.match(source,/await getFirestoreDocument<Marker>\(path\)/);
+ assert.doesNotMatch(source,/deleteFirestoreDocument|cancelOrder\(|voidInvoice\(|recordPayment\(/);
+ for(const kind of ["order","invoice","payment"]){
+  assert(ui.includes('useAdminRecordVisibility("'+kind+'")'));
+ }
+ assert.match(ui,/Show hidden records/);
+ assert.match(ui,/Restore record/);
 });
