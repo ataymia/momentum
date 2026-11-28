@@ -4,7 +4,12 @@ import { Boxes, CalendarClock, CheckCircle2, ChevronRight, ClipboardCheck, Packa
 import { FormEvent, Suspense, lazy, useEffect, useState } from "react";
 import { arizonaDateKey, isValidCalendarDateKey } from "../../lib/date-time";
 import { holdNodeId, nodeLotBalance, warehouseAvailable } from "../../lib/inventory-ledger";
-import { GOLDEN_EAGLE_SKUS } from "../../lib/product-catalog";
+import { inventoryProductSkus } from "../../lib/product-catalog";
+import {useFirebaseSessionOptional} from "../../lib/firebase-session-context";
+import {firebaseFunctionUrl} from "../../lib/firebase-functions";
+import {momentumStorage} from "../../lib/persistence";
+import {COMMERCIAL_KEY} from "../../lib/workspace-context";
+import {INVENTORY_LEDGER_STORAGE_KEY} from "../../lib/inventory-ledger";
 import { useInventoryLedger } from "../../lib/inventory-ledger-context";
 import type { InventoryLot } from "../../lib/types";
 import { useWorkspace } from "../../lib/workspace-context";
@@ -13,13 +18,15 @@ import { Button, Field, Modal, PageHeader, Section, StatusPill, formatDate } fro
 const LiveQaSkuManager=lazy(()=>import("../inventory/live-qa-sku-manager").then(m=>({default:m.LiveQaSkuManager})));
 
 const companyCustodyTypes=new Set(["Warehouse","Bin","Vehicle","Employee custody","Quality hold"]);
-const quickProducts=GOLDEN_EAGLE_SKUS.filter((sku)=>sku.active).map((sku)=>sku.description);
+const quickProducts=inventoryProductSkus.filter((sku)=>sku.active).map((sku)=>sku.description);
 type QuickInventoryRow={product:string;cases:string;lotCode:string;bestBy:string};
 const freshQuickRows=():QuickInventoryRow[]=>quickProducts.map((product)=>({product,cases:"",lotCode:"",bestBy:""}));
 
 export function InventoryPage() {
   const { data, scope, currentUser, importInventoryLots } = useWorkspace();
   const { ledger, resolveQualityHold }=useInventoryLedger();
+  const firebase=useFirebaseSessionOptional();
+  const [quickBusy,setQuickBusy]=useState(false);
   const focusId=typeof window!=="undefined"?window.sessionStorage.getItem("momentum-focus-record"):null;
   const quickIntent=typeof window!=="undefined"?window.sessionStorage.getItem("momentum-inventory-intent"):null;
   const focusedLot=scope.inventory.find((lot)=>lot.id===focusId);
@@ -52,8 +59,9 @@ export function InventoryPage() {
     setQuickOpen(true);
   };
   const updateQuickRow=(index:number,patch:Partial<QuickInventoryRow>)=>setQuickRows((rows)=>rows.map((row,rowIndex)=>rowIndex===index?{...row,...patch}:row));
-  const submitQuickAdd=(event:FormEvent)=>{
+  const submitQuickAdd=async(event:FormEvent)=>{
     event.preventDefault();
+    if(quickBusy)return;
     setQuickError("");
     if(currentUser?.role!=="Administrator"){setQuickError("Only an Administrator can use quick inventory receipt.");return;}
     if(!isValidCalendarDateKey(receivedAt)){setQuickError("Choose a valid received date.");return;}
@@ -96,9 +104,22 @@ export function InventoryPage() {
     }
 
     if(!records.length){setQuickError("Enter a case quantity for at least one product.");return;}
-    const imported=importInventoryLots(records);
-    if(imported!==records.length){setQuickError(`Momentum accepted ${imported} of ${records.length} lots. Nothing else was retried automatically. Review existing lot codes and dates before trying the rejected rows again.`);return;}
-    setSelectedLotId(records[0].id);
+    if(momentumStorage.mode()!=="local"||firebase?.session){
+      if(!firebase?.session?.idToken){setQuickError("Sign in with an active administrator session.");return;}
+      setQuickBusy(true);
+      try{
+        const response=await fetch(firebaseFunctionUrl("quickInventoryReceipt"),{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+firebase.session.idToken},body:JSON.stringify({lots:records})});
+        const result=await response.json() as {ok?:boolean;message?:string;lotIds?:string[]};
+        if(!response.ok||!result.ok||result.lotIds?.length!==records.length)throw Error(result.message||"Receipt not confirmed.");
+        setSelectedLotId(result.lotIds[0]);
+        await momentumStorage.refreshKeys([COMMERCIAL_KEY,INVENTORY_LEDGER_STORAGE_KEY]);
+      }catch(error){setQuickError((error instanceof Error?error.message:"Receipt not confirmed.")+" Check existing lot codes before retrying.");return;}
+      finally{setQuickBusy(false);}
+    }else{
+      const imported=importInventoryLots(records);
+      if(imported!==records.length){setQuickError(`Momentum accepted ${imported} of ${records.length} lots. Review existing lot codes and dates before retrying.`);return;}
+      setSelectedLotId(records[0].id);
+    }
     setQuickNotice(`${totalCases} cases across ${records.length} product lot${records.length===1?"":"s"} were added to warehouse inventory.`);
     setQuickOpen(false);
   };
@@ -133,7 +154,7 @@ export function InventoryPage() {
         )}
       </Section>
       {qaOpen&&<Suspense fallback={<p>Loading QA catalog…</p>}><LiveQaSkuManager open={qaOpen} onClose={()=>setQaOpen(false)}/></Suspense>}
-      <Modal open={quickOpen} title="Quick add inventory" description="Administrator-only opening receipt. Enter only quantities physically in company custody. Lot code and best-by date are required so inventory stays auditable and usable for fulfillment." onClose={()=>setQuickOpen(false)} footer={<><Button variant="ghost" onClick={()=>setQuickOpen(false)}>Cancel</Button><Button type="submit" form="quick-inventory-form" variant="primary">Add inventory</Button></>}>
+      <Modal open={quickOpen} title="Quick add inventory" description="Administrator-only opening receipt. Enter only quantities physically in company custody. Lot code and best-by date are required so inventory stays auditable and usable for fulfillment." onClose={()=>setQuickOpen(false)} footer={<><Button variant="ghost" onClick={()=>setQuickOpen(false)}>Cancel</Button><Button type="submit" form="quick-inventory-form" variant="primary" disabled={quickBusy}>{quickBusy?"Confirming receipt…":"Add inventory"}</Button></>}>
         <form id="quick-inventory-form" className="form-grid" onSubmit={submitQuickAdd}>
           <Field label="Received date"><input type="date" required value={receivedAt} onChange={(event)=>setReceivedAt(event.target.value)}/></Field>
           <Field label="Receiving location"><input required value={receiptLocation} onChange={(event)=>setReceiptLocation(event.target.value)} placeholder="Phoenix warehouse"/></Field>
