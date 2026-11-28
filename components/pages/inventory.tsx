@@ -68,7 +68,6 @@ export function InventoryPage() {
     const location=receiptLocation.trim();
     if(location.length<2){setQuickError("Enter the warehouse or custody location receiving these cases.");return;}
 
-    const existingCodes=new Set(data.inventory.map((lot)=>lot.lotCode.trim().toLowerCase()));
     const batchCodes=new Set<string>();
     const records:InventoryLot[]=[];
     let totalCases=0;
@@ -83,8 +82,8 @@ export function InventoryPage() {
       if(!product){setQuickError(`Row ${index+1}: enter a product name.`);return;}
       const lotCode=row.lotCode.trim();
       if(!lotCode){setQuickError(`${product}: enter the actual lot code or an internal receipt code before adding stock.`);return;}
-      const normalizedCode=lotCode.toLowerCase();
-      if(existingCodes.has(normalizedCode)||batchCodes.has(normalizedCode)){setQuickError(`${product}: lot code ${lotCode} already exists or is repeated in this receipt.`);return;}
+      const normalizedCode=JSON.stringify([product.toLowerCase(),lotCode.toLowerCase()]);
+      if(batchCodes.has(normalizedCode)){setQuickError(`${product}: combine quantities for lot ${lotCode} in one receipt.`);return;}
       if(!isValidCalendarDateKey(row.bestBy)){setQuickError(`${product}: enter the best-by date printed for this lot.`);return;}
       if(row.bestBy<receivedAt){setQuickError(`${product}: best-by date cannot be earlier than the received date.`);return;}
       batchCodes.add(normalizedCode);
@@ -108,12 +107,19 @@ export function InventoryPage() {
       if(!firebase?.session?.idToken){setQuickError("Sign in with an active administrator session.");return;}
       setQuickBusy(true);
       try{
-        const response=await fetch(firebaseFunctionUrl("quickInventoryReceipt"),{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+firebase.session.idToken},body:JSON.stringify({lots:records})});
+        const fingerprint=JSON.stringify(records.map(({product,lotCode,receivedAt,bestBy,location,onHand})=>({product,lotCode,receivedAt,bestBy,location,onHand})));
+        const storageKey="momentum-pending-quick-receipt-"+currentUser.id;
+        const pending=JSON.parse(sessionStorage.getItem(storageKey)||"null") as {fingerprint:string;requestId:string}|null;
+        const requestId=pending?.fingerprint===fingerprint?pending.requestId:crypto.randomUUID();
+        sessionStorage.setItem(storageKey,JSON.stringify({fingerprint,requestId}));
+        const response=await fetch(firebaseFunctionUrl("quickInventoryReceipt"),{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+firebase.session.idToken},body:JSON.stringify({requestId,lots:records})});
         const result=await response.json() as {ok?:boolean;message?:string;lotIds?:string[]};
         if(!response.ok||!result.ok||result.lotIds?.length!==records.length)throw Error(result.message||"Receipt not confirmed.");
         setSelectedLotId(result.lotIds[0]);
-        await momentumStorage.refreshKeys([COMMERCIAL_KEY,INVENTORY_LEDGER_STORAGE_KEY]);
-      }catch(error){setQuickError((error instanceof Error?error.message:"Receipt not confirmed.")+" Check existing lot codes before retrying.");return;}
+        const sync=await momentumStorage.refreshKeys([COMMERCIAL_KEY,INVENTORY_LEDGER_STORAGE_KEY]);
+        if(!sync.ok){setQuickError("Receipt was saved to the cloud, but the inventory display has not refreshed. Retry the same receipt to verify without adding stock again.");return;}
+        sessionStorage.removeItem(storageKey);
+      }catch(error){setQuickError((error instanceof Error?error.message:"Receipt not confirmed.")+" If the request was interrupted, retry with the same receipt details.");return;}
       finally{setQuickBusy(false);}
     }else{
       const imported=importInventoryLots(records);
@@ -154,7 +160,7 @@ export function InventoryPage() {
         )}
       </Section>
       {qaOpen&&<Suspense fallback={<p>Loading QA catalog…</p>}><LiveQaSkuManager open={qaOpen} onClose={()=>setQaOpen(false)}/></Suspense>}
-      <Modal open={quickOpen} title="Quick add inventory" description="Administrator-only opening receipt. Enter only quantities physically in company custody. Lot code and best-by date are required so inventory stays auditable and usable for fulfillment." onClose={()=>setQuickOpen(false)} footer={<><Button variant="ghost" onClick={()=>setQuickOpen(false)}>Cancel</Button><Button type="submit" form="quick-inventory-form" variant="primary" disabled={quickBusy}>{quickBusy?"Confirming receipt…":"Add inventory"}</Button></>}>
+      <Modal open={quickOpen} title="Quick add inventory" description="Add newly received cases to a new or existing product lot. Numbers are valid lot codes. For an existing lot, keep the original best-by date and receiving location. Use inventory count adjustments for corrections, not receipts." onClose={()=>setQuickOpen(false)} footer={<><Button variant="ghost" onClick={()=>setQuickOpen(false)}>Cancel</Button><Button type="submit" form="quick-inventory-form" variant="primary" disabled={quickBusy}>{quickBusy?"Confirming receipt…":"Add inventory"}</Button></>}>
         <form id="quick-inventory-form" className="form-grid" onSubmit={submitQuickAdd}>
           <Field label="Received date"><input type="date" required value={receivedAt} onChange={(event)=>setReceivedAt(event.target.value)}/></Field>
           <Field label="Receiving location"><input required value={receiptLocation} onChange={(event)=>setReceiptLocation(event.target.value)} placeholder="Phoenix warehouse"/></Field>
@@ -162,7 +168,7 @@ export function InventoryPage() {
           {quickRows.map((row,index)=><div key={`${row.product}-${index}`} className="field--full form-grid">
             <Field label="Product"><select value={row.product} onChange={(event)=>updateQuickRow(index,{product:event.target.value})}>{quickProducts.map((product)=><option value={product} key={product}>{product}</option>)}</select></Field>
             <Field label="Cases"><input type="number" min="1" step="1" value={row.cases} onChange={(event)=>updateQuickRow(index,{cases:event.target.value})} placeholder="0"/></Field>
-            <Field label="Lot / receipt code"><input value={row.lotCode} onChange={(event)=>updateQuickRow(index,{lotCode:event.target.value})} placeholder="Printed lot or internal receipt code"/></Field>
+            <Field label="Lot / receipt code"><input value={row.lotCode} onChange={(event)=>updateQuickRow(index,{lotCode:event.target.value})} placeholder="Lot code, e.g. 15"/></Field>
             <Field label="Best by"><input type="date" value={row.bestBy} onChange={(event)=>updateQuickRow(index,{bestBy:event.target.value})}/></Field>
           </div>)}
           {quickError&&<p className="form-error field--full" role="alert">{quickError}</p>}
