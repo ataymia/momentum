@@ -24,8 +24,8 @@ const stages:Record<Step,string>={
 export function RepSelfDelivery(){
   const {currentUser,scope}=useWorkspace();
   const firebase=useFirebaseSessionOptional();
-  const orders=useMemo(()=>currentUser?.role==="Sales Representative"?
-    scope.orders.filter(order=>order.ownerId===currentUser.id&&
+  const orders=useMemo(()=>currentUser&&["Sales Representative","Administrator"].includes(currentUser.role)?
+    scope.orders.filter(order=>!order.testOnly&&order.ownerId===currentUser.id&&
       ["Awaiting approval","Approved","Allocated","Out for delivery"].includes(order.status)):[],
   [scope.orders,currentUser]);
   const [selectedId,setSelectedId]=useState("");
@@ -96,7 +96,7 @@ export function RepSelfDelivery(){
       try{setRecord(await getState(selected.id));}catch{setRecord(null);}
     }finally{setBusy(false);}
   };
-  if(currentUser?.role!=="Sales Representative")return null;
+  if(!currentUser||!["Sales Representative","Administrator"].includes(currentUser.role))return null;
   const status=record?.taskStatus??"Unclaimed";
   const orderStatus=record?.orderStatus??selected?.status;
   let step:Step|null=null;
