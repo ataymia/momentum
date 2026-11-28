@@ -56,7 +56,7 @@ function useInventoryRows(){
   });
 }
 export function InventoryDirectory(){
-  const {scope}=useWorkspace();const records=useInventoryRows();
+  const {scope,currentUser}=useWorkspace();const records=useInventoryRows();
   const [query,setQuery]=useState(""),[status,setStatus]=useState("all"),[product,setProduct]=useState("all"),[risk,setRisk]=useState("all");
   const [bestByFrom,setBestByFrom]=useState(""),[bestByThrough,setBestByThrough]=useState("");
   const sort=useSort("lotCode");
@@ -83,6 +83,7 @@ export function InventoryDirectory(){
     });
   const hdr=(key:string,label:string)=><Header key={key} field={key} label={label} active={sort.key===key} dir={sort.dir} onSort={sort.pick}/>;
   return <div><Title name="Inventory" detail="Lot-controlled stock availability, quality holds and warehouse balances from recorded custody movements."/>
+    {currentUser?.role==="Administrator"&&<div className="prototype-page-actionbar"><button type="button" className="prototype-primary-action" onClick={()=>{sessionStorage.setItem("momentum-inventory-intent","quick-add");navigateToRoute("/inventory/workflow");}}>Quick add inventory</button></div>}
     <div className="prototype-metrics">
       <div><small>Visible lots</small><strong>{rows.length}</strong></div>
       <div><small>Warehouse cases on hand</small><strong>{fmt(rows.reduce((n,r)=>n+r.warehouseOnHand,0))}</strong></div>
