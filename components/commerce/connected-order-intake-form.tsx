@@ -7,13 +7,13 @@ import {submitConnectedOrderIntake,type OrderIntakeDraft} from "../../lib/fireba
 import {navigateToRoute} from "../../lib/navigation-store";
 import {MyConnectedOrderIntakes} from "./my-connected-order-intakes";
 
-const catalog=GOLDEN_EAGLE_SKUS.filter(s=>s.active&&!s.testOnly);
 type DraftLine={key:number;skuId:string;cases:string};
-const firstSku=catalog[0]?.id??"";
 
 /** Connected intake is NOT an order. No prices, tax, credit, delivery or stock posted. */
 export function ConnectedOrderIntakeForm(){
  const {scope,currentUser}=useWorkspace();
+ const catalog=GOLDEN_EAGLE_SKUS.filter(s=>s.active&&!s.testOnly&&(currentUser?.role==="Administrator"||!["test-drink-one","test-drink-two"].includes(s.id)));
+ const firstSku=catalog[0]?.id??"";
  const firebase=useFirebaseSessionOptional();
  const [accountId,setAccountId]=useState("");
  const [search,setSearch]=useState("");
