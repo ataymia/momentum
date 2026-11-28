@@ -35,9 +35,14 @@ export function registerLiveTestSkus(items: Array<{id:string;description:string;
       shortName:item.shortName,driverNickname:item.shortName,
       canSizeOz:0,casePack:item.casePack,active:true,testOnly:true}));
 }
+export const INTERNAL_PRODUCT_SKUS:ProductSku[]=[
+  {id:"drink-1-24",description:"Test Drink 1",shortName:"Test Drink 1",driverNickname:"Test Drink 1",casePack:24,canSizeOz:8.4,active:true},
+  {id:"drink-2-24",description:"Test Drink 2",shortName:"Test Drink 2",driverNickname:"Test Drink 2",casePack:24,canSizeOz:8.4,active:true},
+];
+export const inventoryProductSkus=[...GOLDEN_EAGLE_SKUS,...INTERNAL_PRODUCT_SKUS];
 export function activeProductSkus(includeQa=false):ProductSku[]{
   return [...GOLDEN_EAGLE_SKUS.filter((sku)=>sku.active),
-    ...(includeQa?liveTestSkus:[])];
+    ...(includeQa?[...INTERNAL_PRODUCT_SKUS,...liveTestSkus]:[])];
 }
 export function liveTestSkuByName(value:string):ProductSku|undefined{
   const normalized=value.trim().toLowerCase();
@@ -66,14 +71,14 @@ const aliases = new Map<string, string>([
 const key = (value: string) => value.trim().toLowerCase().replace(/[·]/g, " ").replace(/\s+/g, " ");
 
 export function skuById(id: string) {
-  return [...GOLDEN_EAGLE_SKUS,...liveTestSkus].find((sku) => sku.id === id);
+  return [...inventoryProductSkus,...liveTestSkus].find((sku) => sku.id === id);
 }
 
 export function skuForProductName(value: string) {
   const testSku=liveTestSkuByName(value);
   if(testSku)return testSku;
   const normalized = key(value);
-  const exact = GOLDEN_EAGLE_SKUS.find((sku) => key(sku.description) === normalized || key(sku.shortName) === normalized);
+  const exact = inventoryProductSkus.find((sku) => key(sku.description) === normalized || key(sku.shortName) === normalized);
   if (exact) return exact;
   const aliasId = aliases.get(normalized);
   if (aliasId) return skuById(aliasId);
@@ -118,7 +123,7 @@ export function skuForTraceableProduct(value:string):ProductSku|undefined {
   const test=liveTestSkuByName(value);
   if(test)return test;
   const normalized=key(value);
-  const exact=GOLDEN_EAGLE_SKUS.find(s=>key(s.description)===normalized||key(s.shortName)===normalized);
+  const exact=inventoryProductSkus.find(s=>key(s.description)===normalized||key(s.shortName)===normalized);
   if(exact)return exact;
   const aliasId=aliases.get(normalized);
   return aliasId?skuById(aliasId):undefined;
