@@ -961,7 +961,7 @@ export function PrototypeOperationsHub(){
   if(path==="/crm/account-setup")return <CrmAccountSetup/>;
   if(path==="/crm/account-map"||path==="/crm/territories"||path==="/crm/territory-map")return <TerritoryMapPreview/>;
   if(path==="/crm/quick-visit")return <CrmQuickVisit/>;
-  if(path==="/crm/self-delivery")return currentUser?.role==="Sales Representative"
+  if(path==="/crm/self-delivery")return currentUser&&["Sales Representative","Administrator"].includes(currentUser.role)
     ?<RepSelfDelivery/>
     :<div><Heading title="Rep Self-Delivery" description="This fulfillment action belongs to the sales representative assigned to the order."/>
       <section className="prototype-panel"><h2>Administrator delivery oversight</h2>
