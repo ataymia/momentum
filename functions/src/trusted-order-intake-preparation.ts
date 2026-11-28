@@ -105,7 +105,13 @@ export async function prepareApprovedIntakeInTransaction(
  const customerTerms=string(customer.paymentTerms);
  const trustedTerms:Terms|null=customerTerms==="COD"?"COD":
   customerTerms==="Net 30"&&customer.creditStatus==="Net 30 Approved"?"Net 30":null;
- const unitCents=manual?priceCents(manual.pricePerCase):activeProgram?programPrice:null;
+ const pennyLines=intake.lines.filter(line=>["test-drink-one","test-drink-two"].includes(line.skuId));
+ const pennyOrder=pennyLines.length>0;
+ if(pennyOrder&&(pennyLines.length!==intake.lines.length||requesterStatus?.role!=="Administrator"))
+  throw new OrderIntakeError(409,"Penny-priced products must be ordered separately by an Administrator.");
+ if(pennyOrder&&manual&&priceCents(manual.pricePerCase)!==1)
+  throw new OrderIntakeError(400,"Test Drink One and Two cost $0.01 per case.");
+ const unitCents=pennyOrder?1:manual?priceCents(manual.pricePerCase):activeProgram?programPrice:null;
  const terms=manual?.terms??trustedTerms;
  if(manual?.terms==="Net 30"&&customer.creditStatus!=="Net 30 Approved")
   throw new OrderIntakeError(409,"Net 30 requires a recorded approved credit decision.");
@@ -134,7 +140,7 @@ export async function prepareApprovedIntakeInTransaction(
   pricePerCase:price,amount,status:"Approved",placedAt:day,ownerId:owner,
   ...(creditedRepId?{creditedRepId}:{}),
   product:orderLines.length===1?orderLines[0].product:"Multiple products",
-  priceBasis:manual?"Admin-confirmed price: "+manual.priceEvidence:"Active account program: "+string(account.programPricingLabel),
+  priceBasis:pennyOrder?"Test Drink SKU price: $0.01 per case":manual?"Admin-confirmed price: "+manual.priceEvidence:"Active account program: "+string(account.programPricingLabel),
   paymentStatus:"Not invoiced",inventoryAvailableAtOrder:0,lowStockApprovalRequired:true,lines:orderLines};
  const invoice={id:invoiceId,number:"INV-"+number.replace(/^GE-/,""),sourceIntakeId:intake.id,
   orderId,accountId:intake.accountId,issuedAt:stamp,createdAt:stamp,terms,
