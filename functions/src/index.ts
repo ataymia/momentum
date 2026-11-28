@@ -16,6 +16,7 @@ import {
 } from "./admin-delivery-override";
 import {
   commitRepSelfDelivery,
+  commitQuickInventoryReceipt,
   RepSelfDeliveryError,
 } from "./rep-self-delivery";
 import {submitDeliveryCorrection,approveDeliveryCorrection,closeDeliveryCorrection,listDeliveryCorrections,DeliveryCorrectionError} from "./delivery-correction";
@@ -1588,6 +1589,52 @@ export const repSelfDelivery = onRequest(
         ok: false,
         message: "Self-delivery could not be confirmed. " +
           "Reopen the order and verify its saved state before retrying.",
+      });
+    }
+  },
+);
+
+/** Verified administrator warehouse receipt. */
+export const quickInventoryReceipt = onRequest(
+  {
+    cors: true,
+    region: "us-central1",
+  },
+  async (request, response) => {
+    if (request.method !== "POST") {
+      json(response, 405, {ok: false, message: "POST required."});
+      return;
+    }
+    const authorization = request.headers.authorization ?? "";
+    const token = authorization.startsWith("Bearer ") ?
+      authorization.slice(7).trim() : "";
+    if (!token) {
+      json(response, 401, {ok: false, message: "Sign in first."});
+      return;
+    }
+    let actor = "";
+    try {
+      actor = (await getAuth().verifyIdToken(token, true)).uid;
+    } catch {
+      json(response, 401, {
+        ok: false,
+        message: "Session expired. Sign in again.",
+      });
+      return;
+    }
+    try {
+      const result = await commitQuickInventoryReceipt(actor, request.body);
+      json(response, 200, {ok: true, ...result});
+    } catch (error) {
+      if (error instanceof RepSelfDeliveryError) {
+        json(response, error.status, {ok: false, message: error.message});
+        return;
+      }
+      console.error("quickInventoryReceipt failed", error);
+      json(response, 502, {
+        ok: false,
+        message: "Inventory receipt could not be confirmed. " +
+          "Check the lot register before retrying.",
       });
     }
   },
