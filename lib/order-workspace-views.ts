@@ -22,7 +22,7 @@ export function orderIsFullyPaid(order:Order,commerce:CommerceState):boolean{
 }
 export function orderWorkspaceView(order:Order,commerce:CommerceState,deliveredTask:boolean):Exclude<OrderWorkspaceView,"All Orders">{
   void commerce;
-  if(order.status==="Cancelled")return "Hidden / Canceled";
+  if(order.hiddenAt||order.status==="Cancelled")return "Hidden / Canceled";
   // Fulfillment and collections are independent: Finance owns unpaid delivered invoices.
   if(orderIsDelivered(order,deliveredTask))return "Delivered";
   return "Active / Pending";
