@@ -113,8 +113,9 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
     const saved=new Map(allPaths.map((path,index)=>[path,snapshots[index].data() as Row|undefined]));
     const rows=(path:string)=>items(saved.get(path));
     const access=saved.get(paths.access(actor));
-    if(txt(access?.role)!=="Sales Representative"||txt(access?.accountState)!=="Active")
-      fail(403,"Only active Sales Representatives can self-deliver orders.");
+    const admin=txt(access?.role)==="Administrator";
+    if((!admin&&txt(access?.role)!=="Sales Representative")||txt(access?.accountState)!=="Active")
+      fail(403,"Only active Administrators or Sales Representatives can self-deliver orders.");
 
     const commercial=rows(paths.commercial),workspace=rows(paths.workspace);
     const order=commercial.find((item)=>txt(item.id)===orderId)||
@@ -134,7 +135,7 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
     const patch=accountPatches[accountId];
     const effectiveOwner=obj(patch)&&typeof patch.ownerId==="string"?
       txt(patch.ownerId):txt(account?.ownerId);
-    if(!account||effectiveOwner!==actor)
+    if(!account||(!admin&&effectiveOwner!==actor))
       return fail(403,"This account is no longer assigned to you for self-delivery.");
 
     const tasks=rows(paths.tasks),overrides=rows(paths.overrides);
@@ -215,7 +216,7 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
       if(task||status!=="Approved"||activeForOrder.length||anyOrderTransfer.length||existingDelivery.length)
         fail(409,"This order is already assigned or in fulfillment. Ask Operations to review it.");
       const fresh={id:uid("rep-delivery"),orderId,driverId:actor,status:"Accepted",
-        acceptedAt:stamp,acceptedBy:actor,history:[event(actor,"Accepted","Sales Rep claimed own approved order.")],collections:[]};
+        acceptedAt:stamp,acceptedBy:actor,history:[event(actor,"Accepted","Employee claimed own approved order.")],collections:[]};
       set(paths.tasks,[fresh,...tasks]);
     }else if(action==="pack"){
       if(taskStatus!=="Accepted")fail(409,"Claim your own delivery before reserving inventory.");
@@ -255,7 +256,7 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
           txt(savedStaffNode.userId)!==actor))
         fail(409,"Rep inventory custody node is invalid.");
       if(!savedStaffNode){
-        set(paths.nodes,[...nodes,{id:staffNode,name:"Sales Rep custody",
+        set(paths.nodes,[...nodes,{id:staffNode,name:"Employee custody",
           type:"Employee custody",active:true,userId:actor}]);
       }
       const planned=activeForOrder.map((reservation)=>({
@@ -273,7 +274,7 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
         id:uid("rep-load"),lotId:txt(reservation.lotId),
         product:txt(lots.get(txt(reservation.lotId))?.product),
         quantity:num(reservation.quantity),type:"Transfer",fromNodeId:warehouse,toNodeId:staffNode,
-        relatedOrderId:orderId,reason:"Sales Rep self-delivery loaded stock",at:stamp,actorId:actor,
+        relatedOrderId:orderId,reason:"Self-delivery loaded stock",at:stamp,actorId:actor,
       }));
       set(paths.movements,[...adds,...movements]);
       updateTask("Loaded","Loaded",{loadedAt:stamp});
@@ -312,12 +313,12 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
       const posted=loaded.map((movement):Row=>({
         id:uid("rep-delivered"),lotId:txt(movement.lotId),product:txt(movement.product),
         quantity:num(movement.quantity),type:"Delivery",fromNodeId:staffNode,toNodeId:locationNode,
-        relatedOrderId:orderId,reason:"Signed Sales Rep self-delivery",at:stamp,actorId:actor,
+        relatedOrderId:orderId,reason:"Signed self-delivery",at:stamp,actorId:actor,
       }));
       set(paths.movements,[...posted,...movements]);
       set(paths.reservations,reservations.map((row)=>txt(row.orderId)===orderId&&
         txt(row.status)==="Active"?{...row,status:"Fulfilled",fulfilledAt:stamp}:row));
-      const deliveredEvent=event(actor,"Delivered","Recipient signed Sales Rep self-delivery.");
+      const deliveredEvent=event(actor,"Delivered","Recipient signed self-delivery.");
       const signature={strokesJson:JSON.stringify(proof!.strokes),recipientName:proof!.name,
         signedAt:stamp,capturedBy:actor};
       // The invoice trigger reads the same signed-delivery task and validates
