@@ -349,9 +349,11 @@ export async function commitRepSelfDelivery(actor:string,body:unknown):Promise<R
  * @param {unknown} body Submitted receipt.
  * @return {Promise<{lotIds:string[]}>} Confirmed lot references.
  */
-export async function commitQuickInventoryReceipt(actor:string,body:unknown):Promise<{lotIds:string[]}>{
+export async function commitQuickInventoryReceipt(actor:string,body:unknown):Promise<{lotIds:string[];replayed?:boolean}>{
   if(!actor||!obj(body)||!Array.isArray(body.lots)||!body.lots.length||body.lots.length>30)
     return fail(400,"Choose between 1 and 30 inventory lots.");
+  const requestId=txt(body.requestId);
+  if(!/^[A-Za-z0-9_-]{16,80}$/.test(requestId))return fail(400,"A receipt transaction ID is required. Refresh the app and try again.");
   const input=body.lots;
   const stamp=at();
   const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Phoenix",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
@@ -361,28 +363,49 @@ export async function commitQuickInventoryReceipt(actor:string,body:unknown):Pro
   const additions=input.map((raw:unknown)=>{
     if(!obj(raw))return fail(400,"Invalid lot.");
     const product=txt(raw.product),lotCode=txt(raw.lotCode),receivedAt=txt(raw.receivedAt),bestBy=txt(raw.bestBy),location=txt(raw.location),quantity=num(raw.onHand);
-    if(!catalog.some(s=>s.description===product)||!lotCode||lotCode.length>120||codes.has(key(lotCode))||
-      !location||location.length>160||!Number.isSafeInteger(quantity)||quantity<1||quantity>100000||
-      !validDate(receivedAt)||!validDate(bestBy)||receivedAt>day||bestBy<receivedAt)
-      return fail(400,"Enter a unique lot code, catalog product, valid dates, location and positive case quantity.");
-    codes.add(key(lotCode));
+    const identity=JSON.stringify([key(product),key(lotCode)]);
+    if(!catalog.some(s=>s.description===product))return fail(400,"Choose a valid catalog product.");
+    if(!lotCode||lotCode.length>120)return fail(400,"Enter a lot code of 1 to 120 characters. Numbers are allowed.");
+    if(codes.has(identity))return fail(400,"Combine quantities for the same product and lot in one receipt.");
+    if(!location||location.length>160)return fail(400,"Enter a receiving location.");
+    if(!Number.isSafeInteger(quantity)||quantity<1||quantity>100000)return fail(400,"Enter a whole case quantity between 1 and 100,000.");
+    if(!validDate(receivedAt)||receivedAt>day)return fail(400,"Enter a valid received date that is not in the future.");
+    if(!validDate(bestBy)||bestBy<receivedAt)return fail(400,"Best-by must be a valid date on or after the received date.");
+    codes.add(identity);
     return {id:uid("lot-receipt"),product,lotCode,receivedAt,bestBy,location,onHand:quantity,reserved:0,available:quantity,status:"Available"};
   });
   const db=getFirestore();
   return db.runTransaction(async tx=>{
     const refs=[paths.access(actor),paths.lots,paths.extraLots,paths.movements,paths.nodes,paths.locks].map(p=>db.doc(p));
-    const [access,base,extra,moves,nodes,locks]=await Promise.all(refs.map(ref=>tx.get(ref)));
+    const receiptRef=db.doc("inventoryReceiptRequests/"+actor+"_"+requestId);
+    const fingerprint=JSON.stringify(additions.map(({product,lotCode,receivedAt,bestBy,location,onHand})=>({product,lotCode,receivedAt,bestBy,location,onHand})));
+    const [access,base,extra,moves,nodes,locks,receipt]=await Promise.all([...refs,receiptRef].map(ref=>tx.get(ref)));
     if(access.data()?.role!=="Administrator"||access.data()?.accountState!=="Active")return fail(403,"Active administrator access is required.");
+    if(receipt.exists){
+      const saved=receipt.data();
+      if(saved?.actorId!==actor||saved?.fingerprint!==fingerprint||!Array.isArray(saved?.lotIds))return fail(409,"This receipt ID belongs to different details. Review the original receipt.");
+      return {lotIds:saved.lotIds as string[],replayed:true};
+    }
     const locked=items(locks.data()).some(l=>txt(l.domain)==="Inventory"&&!l.releasedAt&&
       (txt(l.startDate)<=day&&txt(l.endDate)>=day||additions.some(a=>txt(l.startDate)<=a.receivedAt&&txt(l.endDate)>=a.receivedAt)));
     if(locked)return fail(409,"Inventory period is locked.");
     const prior=[...items(base.data()),...items(extra.data())];
     const oldMoves=items(moves.data());
-    const existing=additions.map(a=>prior.find(l=>key(txt(l.lotCode))===key(a.lotCode)));
-    if(existing.some(Boolean)){
-      if(existing.every((l,i)=>l&&l.product===additions[i].product&&l.onHand===additions[i].onHand&&l.receivedAt===additions[i].receivedAt&&l.bestBy===additions[i].bestBy&&l.location===additions[i].location&&oldMoves.some(m=>m.id==="opening-"+l.id&&m.quantity===additions[i].onHand)))
-        return {lotIds:existing.map(l=>txt(l?.id))};
-      return fail(409,"A lot code already exists. Review the original receipt before retrying.");
+    const newLots:Row[]=[];
+    const receiptMoves:Row[]=[];
+    const lotIds:string[]=[];
+    for(const addition of additions){
+      const matched=[...new Map(prior.filter(l=>key(txt(l.product))===key(addition.product)&&key(txt(l.lotCode))===key(addition.lotCode)).map(l=>[txt(l.id),l])).values()];
+      if(matched.length>1)return fail(409,addition.product+": multiple records have lot "+addition.lotCode+". Reconcile them first.");
+      const existing=matched[0];
+      if(existing&&txt(existing.bestBy)!==addition.bestBy)return fail(409,addition.product+": lot "+addition.lotCode+" already has best-by "+txt(existing.bestBy)+". Use the original date or correct the lot record.");
+      if(existing&&txt(existing.status)==="Quality hold")return fail(409,addition.product+": lot "+addition.lotCode+" is on quality hold. Resolve the hold before adding sellable stock.");
+      if(existing&&key(txt(existing.location))!==key(addition.location))return fail(409,addition.product+": lot "+addition.lotCode+" is recorded at "+txt(existing.location)+". Use the same warehouse location.");
+      const lotId=existing?txt(existing.id):addition.id;
+      if(!lotId)return fail(409,"Existing lot identity needs reconciliation.");
+      if(!existing)newLots.push(addition);
+      lotIds.push(lotId);
+      receiptMoves.push({id:existing?uid("receipt"):"opening-"+lotId,lotId,product:existing?txt(existing.product):addition.product,quantity:addition.onHand,type:"Receipt",fromNodeId:"node-external",toNodeId:warehouse,reason:"Administrator warehouse receipt",at:stamp,actorId:actor,receiptRequestId:requestId,receivedAt:addition.receivedAt});
     }
     const savedNodes=items(nodes.data());
     const required=[{id:warehouse,name:"Phoenix warehouse",type:"Warehouse",active:true},{id:"node-external",name:"Outside source",type:"External",active:true}];
@@ -391,14 +414,15 @@ export async function commitQuickInventoryReceipt(actor:string,body:unknown):Pro
       if(old&&(old.type!==n.type||old.active!==true))return fail(409,"Warehouse custody node requires reconciliation.");
       if(!old)savedNodes.push(n);
     }
-    const nextLots=[...items(extra.data()),...additions];
-    const nextMoves=[...oldMoves,...additions.map(a=>({id:"opening-"+a.id,lotId:a.id,product:a.product,quantity:a.onHand,type:"Receipt",fromNodeId:"node-external",toNodeId:warehouse,reason:"Administrator warehouse receipt",at:stamp,actorId:actor}))];
+    const nextLots=[...items(extra.data()),...newLots];
+    const nextMoves=[...oldMoves,...receiptMoves];
     if(JSON.stringify(nextLots).length>700000||JSON.stringify(nextMoves).length>700000)return fail(409,"Inventory register capacity requires reconciliation.");
     tx.set(refs[2],{items:nextLots});
     tx.set(refs[3],{items:nextMoves});
     tx.set(refs[4],{items:savedNodes});
     tx.set(db.doc(paths.meta),{versions:{domains_commercial_fields_inventoryLots:stamp,domains_inventoryLedger_fields_movements:stamp,domains_inventoryLedger_fields_nodes:stamp}},{merge:true});
-    return {lotIds:additions.map(a=>a.id)};
+    tx.create(receiptRef,{actorId:actor,fingerprint,lotIds,createdAt:stamp});
+    return {lotIds,replayed:false};
   });
 }
 
