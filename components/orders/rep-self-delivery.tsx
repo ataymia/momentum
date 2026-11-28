@@ -25,7 +25,7 @@ export function RepSelfDelivery(){
   const {currentUser,scope}=useWorkspace();
   const firebase=useFirebaseSessionOptional();
   const orders=useMemo(()=>currentUser&&["Sales Representative","Administrator"].includes(currentUser.role)?
-    scope.orders.filter(order=>!order.testOnly&&order.ownerId===currentUser.id&&
+    scope.orders.filter(order=>!order.testOnly&&(currentUser.role==="Administrator"||order.ownerId===currentUser.id)&&
       ["Awaiting approval","Approved","Allocated","Out for delivery"].includes(order.status)):[],
   [scope.orders,currentUser]);
   const [selectedId,setSelectedId]=useState("");
@@ -111,7 +111,7 @@ export function RepSelfDelivery(){
   const readyOrders=orders.filter(order=>["Approved","Allocated","Out for delivery"].includes(order.status)).length;
   const pendingApproval=orders.filter(order=>order.status==="Awaiting approval").length;
   return <div className="prototype-self-delivery">
-    <header className="prototype-heading"><h1>My Undelivered Orders</h1><p>Every order assigned to you that is awaiting approval or still needs delivery. Choose an eligible order below to begin self-delivery with cloud verification.</p></header>
+    <header className="prototype-heading"><h1>My Undelivered Orders</h1><p>Approved orders available for self-delivery and orders awaiting approval. Choose an eligible order below to begin self-delivery with cloud verification.</p></header>
     <div className="prototype-metrics">
       <div><small>Undelivered assigned orders</small><strong>{orders.length}</strong></div>
       <div><small>Ready to deliver or in progress</small><strong>{readyOrders}</strong></div>
@@ -119,7 +119,7 @@ export function RepSelfDelivery(){
     </div>
     <section className="prototype-panel">
       <h2>My orders to deliver</h2>
-      <p className="prototype-note">Only orders assigned to your verified employee identity appear. Awaiting-approval orders cannot be claimed until approved. Delivered, paid and cancelled orders are excluded; each eligible delivery step requires server confirmation.</p>
+      <p className="prototype-note">Administrators may claim available orders; representatives see their own orders. Existing delivery assignments remain protected. Awaiting-approval orders cannot be claimed until approved. Delivered, paid and cancelled orders are excluded; each eligible delivery step requires server confirmation.</p>
       <label className="prototype-search"><input aria-label="Search my self-delivery orders" placeholder="Find order number, customer or status" value={query} onChange={event=>setQuery(event.target.value)}/></label>
       <div className="prototype-table-scroll"><table className="prototype-table"><thead><tr><th>Order</th><th>Customer location</th><th>Cases</th><th>Order status</th><th>Action</th></tr></thead><tbody>
         {listed.map(order=><tr key={order.id}>
