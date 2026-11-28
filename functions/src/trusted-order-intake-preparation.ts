@@ -105,9 +105,12 @@ export async function prepareApprovedIntakeInTransaction(
  const customerTerms=string(customer.paymentTerms);
  const trustedTerms:Terms|null=customerTerms==="COD"?"COD":
   customerTerms==="Net 30"&&customer.creditStatus==="Net 30 Approved"?"Net 30":null;
+ if(!Array.isArray(intake.lines)||intake.lines.length<1||intake.lines.length>12||
+   intake.lines.some(l=>!Number.isSafeInteger(l.cases)||l.cases<1||l.cases>10000||!string(l.description)))
+  throw new OrderIntakeError(409,"Original request quantities or SKU identities need reconciliation.");
  const pennyLines=intake.lines.filter(line=>["test-drink-one","test-drink-two"].includes(line.skuId));
  const pennyOrder=pennyLines.length>0;
- if(pennyOrder&&(pennyLines.length!==intake.lines.length||requesterStatus?.role!=="Administrator"))
+ if(pennyOrder&&(pennyLines.length!==intake.lines.length||(requesterStatus?.role!=="Administrator"||requesterStatus?.accountState!=="Active")))
   throw new OrderIntakeError(409,"Penny-priced products must be ordered separately by an Administrator.");
  if(pennyOrder&&manual&&priceCents(manual.pricePerCase)!==1)
   throw new OrderIntakeError(400,"Test Drink One and Two cost $0.01 per case.");
@@ -118,9 +121,6 @@ export async function prepareApprovedIntakeInTransaction(
  if(manual?.terms==="Custom"&&!string(customer.customPaymentTerms))
   throw new OrderIntakeError(409,"Custom terms must be documented in the customer record.");
  if(!unitCents||!terms)return{status:"Needs pricing",message:"Confirm the authorized price per case and payment terms before creating the order and invoice."};
- if(!Array.isArray(intake.lines)||intake.lines.length<1||intake.lines.length>12||
-   intake.lines.some(l=>!Number.isSafeInteger(l.cases)||l.cases<1||l.cases>10000||!string(l.description)))
-  throw new OrderIntakeError(409,"Original request quantities or SKU identities need reconciliation.");
  const count=intake.lines.reduce((sum,l)=>sum+l.cases,0);
  if(count!==intake.totalCases||count>10000)throw new OrderIntakeError(409,"Request case totals differ from source lines.");
  const totalCents=count*unitCents;
