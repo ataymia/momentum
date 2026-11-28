@@ -401,3 +401,39 @@ export async function commitQuickInventoryReceipt(actor:string,body:unknown):Pro
     return {lotIds:additions.map(a=>a.id)};
   });
 }
+
+/** Change terminal order visibility without cancelling or changing financial records.
+ * @param {string} actor Verified administrator UID.
+ * @param {unknown} body Visibility request.
+ * @return {Promise<{orderId:string;hidden:boolean}>} Confirmed visibility state.
+ */
+export async function commitAdminOrderVisibility(actor:string,body:unknown):Promise<{orderId:string;hidden:boolean}>{
+  if(!actor||!obj(body)||!txt(body.orderId)||typeof body.hidden!=="boolean")return fail(400,"Invalid order visibility request.");
+  const orderId=txt(body.orderId),hidden=body.hidden;
+  const db=getFirestore(),stamp=at();
+  return db.runTransaction(async tx=>{
+    const refs=[paths.access(actor),paths.commercial,paths.workspace].map(p=>db.doc(p));
+    const [access,commercial,workspace]=await Promise.all(refs.map(ref=>tx.get(ref)));
+    if(access.data()?.role!=="Administrator"||access.data()?.accountState!=="Active")return fail(403,"Active administrator access is required.");
+    const registers=[items(commercial.data()),items(workspace.data())];
+    const matches=registers.flatMap(rows=>rows.filter(o=>o.id===orderId));
+    if(!matches.length)return fail(404,"Order not found.");
+    if(hidden&&!matches.every(o=>["Delivered","Paid","Cancelled"].includes(txt(o.status))))return fail(409,"Finish or cancel the order before hiding it.");
+    const versions:Record<string,string>={};
+    registers.forEach((rows,i)=>{
+      if(!rows.some(o=>o.id===orderId))return;
+      const updated=rows.map(o=>{
+        if(o.id!==orderId)return o;
+        const next={...o};
+        if(hidden){next.hiddenAt=stamp;next.hiddenBy=actor;}
+        else{delete next.hiddenAt;delete next.hiddenBy;}
+        return next;
+      });
+      tx.set(refs[i+1],{items:updated},{merge:true});
+      versions[[paths.commercial,paths.workspace][i].replace(/[^A-Za-z0-9]+/g,"_")]=stamp;
+    });
+    tx.set(db.doc(paths.meta),{versions},{merge:true});
+    tx.create(db.collection("adminOrderVisibilityAudit").doc(),{orderId,hidden,actorId:actor,at:stamp});
+    return{orderId,hidden};
+  });
+}
