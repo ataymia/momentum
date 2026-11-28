@@ -17,6 +17,7 @@ import {
 import {
   commitRepSelfDelivery,
   commitQuickInventoryReceipt,
+  commitAdminOrderVisibility,
   RepSelfDeliveryError,
 } from "./rep-self-delivery";
 import {submitDeliveryCorrection,approveDeliveryCorrection,closeDeliveryCorrection,listDeliveryCorrections,DeliveryCorrectionError} from "./delivery-correction";
@@ -1635,6 +1636,52 @@ export const quickInventoryReceipt = onRequest(
         ok: false,
         message: "Inventory receipt could not be confirmed. " +
           "Check the lot register before retrying.",
+      });
+    }
+  },
+);
+
+/** Audited order visibility, without changing order status. */
+export const adminOrderVisibility = onRequest(
+  {
+    cors: true,
+    region: "us-central1",
+  },
+  async (request, response) => {
+    if (request.method !== "POST") {
+      json(response, 405, {ok: false, message: "POST required."});
+      return;
+    }
+    const authorization = request.headers.authorization ?? "";
+    const token = authorization.startsWith("Bearer ") ?
+      authorization.slice(7).trim() : "";
+    if (!token) {
+      json(response, 401, {ok: false, message: "Sign in first."});
+      return;
+    }
+    let actor = "";
+    try {
+      actor = (await getAuth().verifyIdToken(token, true)).uid;
+    } catch {
+      json(response, 401, {
+        ok: false,
+        message: "Session expired. Sign in again.",
+      });
+      return;
+    }
+    try {
+      const result = await commitAdminOrderVisibility(actor, request.body);
+      json(response, 200, {ok: true, ...result});
+    } catch (error) {
+      if (error instanceof RepSelfDeliveryError) {
+        json(response, error.status, {ok: false, message: error.message});
+        return;
+      }
+      console.error("adminOrderVisibility failed", error);
+      json(response, 502, {
+        ok: false,
+        message: "Order visibility could not be confirmed. " +
+          "Refresh the order register before retrying.",
       });
     }
   },
