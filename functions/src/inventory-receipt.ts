@@ -24,7 +24,8 @@ const paths={
 };
 /** Safe error returned by the existing Quick Add receipt operation. */
 export class InventoryReceiptError extends Error{
- /** @param {number} status HTTP status. @param {string} message Operator feedback. */
+ /** @param {number} status HTTP status.
+  * @param {string} message Operator feedback. */
  constructor(public readonly status:number,message:string){super(message);}
 }
 /** Append normal catalog lots and opening receipts in one authorized transaction.
