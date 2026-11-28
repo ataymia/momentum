@@ -58,7 +58,15 @@ export function InventoryPage() {
     setQuickNotice("");
     setQuickOpen(true);
   };
-  const updateQuickRow=(index:number,patch:Partial<QuickInventoryRow>)=>setQuickRows((rows)=>rows.map((row,rowIndex)=>rowIndex===index?{...row,...patch}:row));
+  const updateQuickRow=(index:number,patch:Partial<QuickInventoryRow>)=>setQuickRows((rows)=>rows.map((row,rowIndex)=>{
+    if(rowIndex!==index)return row;
+    const next={...row,...patch};
+    if(patch.lotCode!==undefined||patch.product!==undefined){
+      const existing=data.inventory.find(lot=>lot.product.trim().toLowerCase()===next.product.trim().toLowerCase()&&lot.lotCode.trim().toLowerCase()===next.lotCode.trim().toLowerCase());
+      if(existing)next.bestBy=existing.bestBy;
+    }
+    return next;
+  }));
   const submitQuickAdd=async(event:FormEvent)=>{
     event.preventDefault();
     if(quickBusy)return;
@@ -167,8 +175,8 @@ export function InventoryPage() {
           <div className="field--full form-callout"><Boxes size={17}/><p>Leave Cases blank for any product you are not receiving. Product names come from the verified Golden Eagle SKU master. Historical purchase-order quantities are reference only and never load into current on-hand inventory.</p></div>
           {quickRows.map((row,index)=><div key={`${row.product}-${index}`} className="field--full form-grid">
             <Field label="Product"><select value={row.product} onChange={(event)=>updateQuickRow(index,{product:event.target.value})}>{quickProducts.map((product)=><option value={product} key={product}>{product}</option>)}</select></Field>
-            <Field label="Cases"><input type="number" min="1" step="1" value={row.cases} onChange={(event)=>updateQuickRow(index,{cases:event.target.value})} placeholder="0"/></Field>
-            <Field label="Lot / receipt code"><input value={row.lotCode} onChange={(event)=>updateQuickRow(index,{lotCode:event.target.value})} placeholder="Lot code, e.g. 15"/></Field>
+            <Field label="Cases to add"><input type="number" min="1" step="1" value={row.cases} onChange={(event)=>updateQuickRow(index,{cases:event.target.value})} placeholder="0"/></Field>
+            <Field label="Lot code (new or existing)"><input value={row.lotCode} onChange={(event)=>updateQuickRow(index,{lotCode:event.target.value})} placeholder="Lot code, e.g. 15"/></Field>
             <Field label="Best by"><input type="date" value={row.bestBy} onChange={(event)=>updateQuickRow(index,{bestBy:event.target.value})}/></Field>
           </div>)}
           {quickError&&<p className="form-error field--full" role="alert">{quickError}</p>}
