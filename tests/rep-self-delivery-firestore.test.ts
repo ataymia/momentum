@@ -103,5 +103,47 @@ test("server self-delivery atomically verifies rep, approval, exact custody, sig
     assert.equal(savedOrder.status,"Delivered");
     assert.equal(savedOrder.paymentStatus,"Not invoiced");
     await assert.rejects(()=>commit(stranger,{action:"complete",orderId,signature}),/Only orders placed by you/);
+    // Production-equivalent ordinary receipt, administrator self-delivery and reversible visibility.
+    const admin="admin-self-owner",adminOrder="order-admin-self-1";
+    const receipt=exportsObject.commitQuickInventoryReceipt as (uid:string,body:unknown)=>Promise<{lotIds:string[]}>;
+    const visibility=exportsObject.commitAdminOrderVisibility as (uid:string,body:unknown)=>Promise<{hidden:boolean}>;
+    await db.doc("userAccess/"+admin).set({role:"Administrator",accountState:"Active"});
+    const receiptBody={lots:["Test Drink 1","Test Drink 2"].map((product,i)=>({
+      product,lotCode:"EMULATOR-DRINK-"+(i+1),receivedAt:"2025-01-01",bestBy:"2099-12-31",
+      location:"Phoenix warehouse",onHand:1000,
+    }))};
+    await assert.rejects(()=>receipt(rep,receiptBody),/Active administrator/);
+    const received=await receipt(admin,receiptBody);
+    assert.equal(received.lotIds.length,2);
+    assert.deepEqual((await receipt(admin,receiptBody)).lotIds,received.lotIds);
+    const extra=await db.doc(prefix+"commercial/fields/inventoryLots").get();
+    assert.equal(extra.data()?.items.filter((l:{id:string})=>received.lotIds.includes(l.id)).length,2);
+    const orderRef=db.doc(prefix+"commercial/fields/orders");
+    const existingOrders=(await orderRef.get()).data()?.items??[];
+    await orderRef.set({items:[...existingOrders,{
+      id:adminOrder,number:"GE-ADMIN-001",ownerId:rep,accountId:"acct-rep-1",
+      status:"Approved",cases:2,lines:[{product:"Test Drink 1",cases:1},{product:"Test Drink 2",cases:1}],
+      paymentStatus:"Not invoiced",amount:0.02,pricePerCase:0.01,
+    }]});
+    await assert.rejects(()=>visibility(admin,{orderId:adminOrder,hidden:true}),/Finish or cancel/);
+    assert.equal((await commit(admin,{action:"claim",orderId:adminOrder})).taskStatus,"Accepted");
+    await assert.rejects(()=>commit(rep,{action:"pack",orderId:adminOrder}),/Another delivery person/);
+    for(const action of ["pack","load","depart"])await commit(admin,{action,orderId:adminOrder});
+    assert.equal((await commit(admin,{action:"complete",orderId:adminOrder,signature})).orderStatus,"Delivered");
+    const allMoves=(await db.doc(prefix+"inventoryLedger/fields/movements").get()).data()?.items??[];
+    for(const lotId of received.lotIds){
+      const posted=allMoves.filter((m:{lotId:string;type:string;relatedOrderId?:string})=>m.lotId===lotId);
+      assert.equal(posted.filter((m:{type:string})=>m.type==="Receipt").length,1);
+      assert.equal(posted.find((m:{type:string})=>m.type==="Receipt").quantity,1000);
+      assert.equal(posted.find((m:{type:string})=>m.type==="Delivery").quantity,1);
+    }
+    await assert.rejects(()=>visibility(rep,{orderId:adminOrder,hidden:true}),/Active administrator/);
+    assert.equal((await visibility(admin,{orderId:adminOrder,hidden:true})).hidden,true);
+    const hidden=(await orderRef.get()).data()?.items.find((o:{id:string})=>o.id===adminOrder);
+    assert.equal(hidden.status,"Delivered");assert.equal(hidden.amount,0.02);
+    assert.equal(hidden.ownerId,rep);assert.equal(hidden.hiddenBy,admin);
+    assert.equal((await visibility(admin,{orderId:adminOrder,hidden:false})).hidden,false);
+    assert.equal((await orderRef.get()).data()?.items.find((o:{id:string})=>o.id===adminOrder).hiddenAt,undefined);
+
   }finally{await deleteApp(app);}
 });
