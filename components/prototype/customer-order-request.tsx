@@ -11,7 +11,7 @@ import type {CustomerFinanceSnapshot} from "../../functions/src/customer-commerc
 
 type Account=CustomerFinanceSnapshot["accounts"][number];
 type DraftLine=CustomerRequestLine&{key:number};
-const catalog=GOLDEN_EAGLE_SKUS.filter(product=>product.active&&!product.testOnly);
+const catalog=GOLDEN_EAGLE_SKUS.filter(product=>product.active&&!product.testOnly&&!["test-drink-one","test-drink-two"].includes(product.id));
 
 export function CustomerOrderRequest({accounts,onSubmitted}:{accounts:Account[];onSubmitted?:()=>void}){
  const [accountId,setAccountId]=useState(accounts[0]?.id??"");
