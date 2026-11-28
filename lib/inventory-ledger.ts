@@ -58,8 +58,9 @@ export function normalizeInventoryLedger(input:unknown,data:WorkspaceData):Inven
   const lotByIdMap=new Map(data.inventory.map((lot)=>[lot.id,lot]));
   const orderById=new Map(data.orders.map((order)=>[order.id,order]));
   const storedMovements=uniqueById((Array.isArray(state.movements)?state.movements:[]).filter((movement):movement is InventoryMovement=>{
-    if(!movement?.id||movement.id.startsWith("opening-")||!positiveFiniteQuantity(movement.quantity)||!movementTypes.has(movement.type)||!movement.reason?.trim()||!movement.actorId||!validTimestamp(movement.at))return false;
+    if(!movement?.id||!positiveFiniteQuantity(movement.quantity)||!movementTypes.has(movement.type)||!movement.reason?.trim()||!movement.actorId||!validTimestamp(movement.at))return false;
     const lot=lotByIdMap.get(movement.lotId);
+    if(movement.id.startsWith("opening-")&&(movement.id!==`opening-${movement.lotId}`||movement.type!=="Receipt"))return false;
     if(!movement.lotId||typeof movement.product!=="string"||!movement.product.trim()||lot&&!productsEquivalent(movement.product,lot.product))return false;
     const from=movement.fromNodeId?nodeById.get(movement.fromNodeId):undefined;const to=movement.toNodeId?nodeById.get(movement.toNodeId):undefined;
     if(movement.fromNodeId&&!from||movement.toNodeId&&!to||movement.fromNodeId&&movement.fromNodeId===movement.toNodeId)return false;
@@ -75,7 +76,8 @@ export function normalizeInventoryLedger(input:unknown,data:WorkspaceData):Inven
     if(movement.type==="Disposal"&&to?.type!=="Disposed")return false;
     return true;
   }));
-  const movements=[...seed.movements,...storedMovements];
+  const storedMovementIds=new Set(storedMovements.map(m=>m.id));
+  const movements=[...seed.movements.filter(m=>!storedMovementIds.has(m.id)),...storedMovements];
   const movementById=new Map(movements.map((movement)=>[movement.id,movement]));
 
   const reservations:InventoryReservation[]=[];const reservedByOrder=new Map<string,number>();
