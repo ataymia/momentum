@@ -1,6 +1,6 @@
 "use client";
 import {useRef,useState,type FormEvent} from "react";
-import {GOLDEN_EAGLE_SKUS} from "../../lib/product-catalog";
+import {GOLDEN_EAGLE_SKUS,INTERNAL_PRODUCT_SKUS} from "../../lib/product-catalog";
 import {useWorkspace} from "../../lib/workspace-context";
 import {useFirebaseSessionOptional} from "../../lib/firebase-session-context";
 import {submitConnectedOrderIntake,type OrderIntakeDraft} from "../../lib/firebase-order-intake";
@@ -14,6 +14,7 @@ const firstSku=catalog[0]?.id??"";
 /** Connected intake is NOT an order. No prices, tax, credit, delivery or stock posted. */
 export function ConnectedOrderIntakeForm(){
  const {scope,currentUser}=useWorkspace();
+ const availableCatalog=currentUser?.role==="Administrator"?[...catalog,...INTERNAL_PRODUCT_SKUS]:catalog;
  const firebase=useFirebaseSessionOptional();
  const [accountId,setAccountId]=useState("");
  const [search,setSearch]=useState("");
@@ -30,7 +31,7 @@ export function ConnectedOrderIntakeForm(){
   .sort((a,b)=>a.name.localeCompare(b.name));
  const seen=new Set(lines.map(line=>line.skuId));
  const validLines=lines.length>0&&lines.length<=12&&seen.size===lines.length&&lines.every(line=>
-  catalog.some(s=>s.id===line.skuId)&&/^[1-9]\d*$/.test(line.cases)&&
+  availableCatalog.some(s=>s.id===line.skuId)&&/^[1-9]\d*$/.test(line.cases)&&
   Number.isSafeInteger(Number(line.cases))&&Number(line.cases)<=10000)&&
   lines.reduce((sum,line)=>sum+Number(line.cases),0)<=10000;
  const allowed=Boolean(firebase?.session&&currentUser&&
@@ -87,7 +88,7 @@ export function ConnectedOrderIntakeForm(){
     {lines.map(line=><div className="prototype-controls" key={line.key}>
      <label>Product <select aria-label={"Intake SKU "+line.key} value={line.skuId}
        onChange={e=>setLines(rows=>rows.map(r=>r.key===line.key?{...r,skuId:e.target.value}:r))}>
-       {catalog.map(s=><option key={s.id} value={s.id}>{s.shortName} · {s.casePack}-pack</option>)}
+       {availableCatalog.map(s=><option key={s.id} value={s.id}>{s.shortName} · {s.casePack}-pack</option>)}
       </select></label>
      <label>Cases <input type="number" min="1" max="10000" step="1"
        aria-label={"Intake cases "+line.key} value={line.cases}
