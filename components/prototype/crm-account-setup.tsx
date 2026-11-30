@@ -50,7 +50,7 @@ export function CrmAccountSetup(){
   const createNew=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();setCreationMessage("");setDuplicateId(null);
     if(!canCreateNew||savingNew){
-      setCreationMessage("Only an authorized manager or Administrator can create a connected account.");
+      setCreationMessage("Your active employee account is not authorized to create a connected prospect. Contact an Administrator if this access is unexpected.");
       return;
     }
     const result=validateLeadCreateDraft(draft,scope.accounts);
@@ -168,7 +168,7 @@ export function CrmAccountSetup(){
     {mode==="new"&&<section className="prototype-panel">
       <h2>New customer and first store location</h2>
       <p className="prototype-note">Create a new prospect using the same canonical customer/location records as Leads and Accounts. Account identity and territory checks run before a record is saved. No pricing, orders, bonuses, tax verification or external commitments are made here.</p>
-      {!canCreateNew&&<p role="status" className="prototype-note">Connected account creation currently requires an Administrator or Sales Manager. Representative territories need trusted backend verification first.</p>}
+      {!canCreateNew&&<p role="status" className="prototype-note">Connected prospect creation is available to active Sales Representatives, Sales Managers and Administrators. Territory exceptions remain subject to review.</p>}
       {connectedCreate&&<p className="prototype-note">Connected creation stores an unverified Prospect only. It does not create a signed tax document, credit approval, or contract.</p>}
       <form aria-label="Create new customer account" onSubmit={createNew}>
         <fieldset className="prototype-account-form-section"><legend>Business and location</legend>
