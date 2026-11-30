@@ -41,7 +41,7 @@ export function CrmAccountSetup(){
   const isManager=Boolean(currentUser&&["Administrator","Sales Manager"].includes(currentUser.role));
   const canEdit=Boolean(currentUser&&["Administrator","Sales Manager","Sales Representative"].includes(currentUser.role)&&runtime.isDemo&&momentumStorage.mode()==="local");
   const connectedCreate=Boolean(!runtime.isDemo&&firebase?.session&&currentUser&&
-    ["Administrator","Sales Manager"].includes(currentUser.role));
+    ["Administrator","Sales Manager","Sales Representative"].includes(currentUser.role));
   const connectedContactEdit=Boolean(!runtime.isDemo&&firebase?.session&&currentUser&&
     ["Administrator","Sales Manager"].includes(currentUser.role));
   const canEditContacts=canEdit||connectedContactEdit;
