@@ -52,9 +52,9 @@ test("new-account hydration cannot fall back to editing an unrelated existing cu
   assert.doesNotMatch(src,/scope\.accounts\.find\(a=>a\.id===accountId\)\|\|scope\.accounts\[0\]/);
 });
 
-test("connected manager creation and billing-contact editing are guarded; tax and credit edits remain demo-only",()=>{
+test("connected prospect creation includes active sales representatives while billing-contact editing stays management-only",()=>{
  const src=source();
- assert.match(src,/connectedCreate=Boolean/);
+ assert.match(src,/connectedCreate=Boolean/);\n assert.match(src,/\["Administrator","Sales Manager","Sales Representative"\]\.includes\(currentUser\.role\)/);
  assert.match(src,/canCreateNew=canEdit\|\|connectedCreate/);
  assert.match(src,/receipt\.readbackVerified/);
  assert.match(src,/connectedContactEdit=Boolean/);
