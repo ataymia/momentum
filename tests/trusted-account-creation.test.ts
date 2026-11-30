@@ -61,7 +61,9 @@ test("trusted creation is atomic and exposed through verified HTTP authenticatio
  assert.match(source,/accountCreationRequests/);
  assert.match(index,/export const createCrmAccount\s*=/);
  assert.match(index,/verifyIdToken\(token,true\)/);
- assert.match(source,/fingerprint/);\n assert.match(source,/\["Administrator", "Sales Manager", "Sales Representative"\]\.includes\(str\(actor\?\.role\)\)/);\n assert.match(source,/actor\?\.accountState!=="Active"/);
+ assert.match(source,/fingerprint/);
+ assert.match(source,/\["Administrator", "Sales Manager", "Sales Representative"\]\.includes\(str\(actor\?\.role\)\)/);
+ assert.match(source,/actor\?\.accountState!=="Active"/);
 });
 
 test("trusted account creation rejects trading names and missing licensed identity",()=>{
