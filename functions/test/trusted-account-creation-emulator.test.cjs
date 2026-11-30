@@ -25,7 +25,7 @@ const account={
  deliveryAddressSameAsBusiness:true,taxDocumentType:"Undetermined",
 };
 after(async()=>{await deleteApp(app);});
-test("R18 customer and location creation is atomic, replay-safe and manager-only",async()=>{
+test("R18 customer and location creation is atomic, replay-safe and available to active sales reps",async()=>{
  const accounts=db.doc("domains/workspace/fields/accounts");
  const customers=db.doc("domains/workspace/fields/customers");
  const activities=db.doc("domains/workspace/fields/activities");
