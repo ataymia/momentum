@@ -28,9 +28,9 @@ export function CrmLeadCreator(){
   const [message,setMessage]=useState("");
   const demoWrite=canCreateAccount(currentUser)&&runtime.isDemo&&momentumStorage.mode()==="local";
   const connectedWrite=Boolean(!runtime.isDemo&&firebase?.session&&currentUser&&
-    ["Administrator","Sales Manager"].includes(currentUser.role));
+    ["Administrator","Sales Manager","Sales Representative"].includes(currentUser.role));
   const allowed=demoWrite||connectedWrite;
-  if(!allowed)return <span className="prototype-note">Only an authorized manager or Administrator can create a connected prospect.</span>;
+  if(!allowed)return <span className="prototype-note">Connected prospect creation requires an active Sales Representative, Sales Manager or Administrator account.</span>;
   const change=(field:keyof LeadCreateDraft,value:string)=>{
     setForm(s=>({...s,[field]:value}));setMessage("");pendingRequest.current=null;
   };
