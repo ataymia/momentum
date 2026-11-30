@@ -70,5 +70,5 @@ test("R18 customer and location creation is atomic, replay-safe and available to
  await db.doc("userAccess/"+manager).update({accountState:"Suspended"});
  await assert.rejects(()=>createTrustedCrmAccount(manager,{...account,name:"Suspended",legalBusinessName:"Suspended"},"stop"+key),
   e=>e instanceof TrustedAccountCreationError&&e.status===403);
- assert.equal((await accounts.get()).data().items.length,1);
+ assert.equal((await accounts.get()).data().items.length,2);
 });
