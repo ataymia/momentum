@@ -54,7 +54,8 @@ test("new-account hydration cannot fall back to editing an unrelated existing cu
 
 test("connected prospect creation includes active sales representatives while billing-contact editing stays management-only",()=>{
  const src=source();
- assert.match(src,/connectedCreate=Boolean/);\n assert.match(src,/\["Administrator","Sales Manager","Sales Representative"\]\.includes\(currentUser\.role\)/);
+ assert.match(src,/connectedCreate=Boolean/);
+ assert.match(src,/\["Administrator","Sales Manager","Sales Representative"\]\.includes\(currentUser\.role\)/);
  assert.match(src,/canCreateNew=canEdit\|\|connectedCreate/);
  assert.match(src,/receipt\.readbackVerified/);
  assert.match(src,/connectedContactEdit=Boolean/);
