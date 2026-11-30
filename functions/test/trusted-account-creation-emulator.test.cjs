@@ -61,8 +61,13 @@ test("R18 customer and location creation is atomic, replay-safe and available to
   e=>e instanceof TrustedAccountCreationError&&e.status===409);
  await assert.rejects(()=>createTrustedCrmAccount(manager,account,"new"+key),
   e=>e instanceof TrustedAccountCreationError&&e.status===409);
- await assert.rejects(()=>createTrustedCrmAccount(rep,{...account,name:"Other",legalBusinessName:"Other"},"rep"+key),
-  e=>e instanceof TrustedAccountCreationError&&e.status===403);
+ const repAccount={...account,name:"QA Rep Market "+suffix,legalBusinessName:"QA Rep Market "+suffix,customerName:"QA Rep Market "+suffix};
+ const repReceipt=await createTrustedCrmAccount(rep,repAccount,"rep"+key);
+ assert.equal(repReceipt.replayed,false);
+ const repRow=(await accounts.get()).data().items.find(r=>r.id===repReceipt.accountId);
+ assert.equal(repRow.createdByUid,rep);
+ assert.equal(repRow.ownerId,rep);
+ assert.equal((await db.doc("accountCreatorProvenance/"+repReceipt.accountId).get()).data().creatorUid,rep);
  await assert.rejects(()=>createTrustedCrmAccount(admin,{...account,ein:"12-3456789"},"ein"+key),
   e=>e instanceof TrustedAccountCreationError&&e.status===400);
  await assert.rejects(()=>createTrustedCrmAccount(admin,{...account,ownerId:admin},"forge"+key),
