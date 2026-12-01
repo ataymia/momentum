@@ -1,18 +1,106 @@
-name: Momentum Firebase account creation
+name: Momentum Firebase Deployment Engine
 on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Deploy createCrmAccount after validation (main only)
+        description: Authorize production deployment (main only)
         type: boolean
         default: false
+      target:
+        description: Select Firebase deployment target
+        type: choice
+        default: selected-functions
+        options:
+          - selected-functions
+          - all-functions
+          - firestore-rules
+          - firestore-indexes
+          - storage-rules
+          - all-rules-and-indexes
+          - all-backend
+      function_names:
+        description: Comma-separated function export names (selected-functions only)
+        type: string
+        default: createCrmAccount
+  push:
+    branches: [main]
+    paths:
+      - '.github/firebase-release-request.json'
 permissions:
   contents: read
 concurrency:
   group: momentum-firebase-account-creation
   cancel-in-progress: false
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.plan.outputs.deploy }}
+      only: ${{ steps.plan.outputs.only }}
+      functions: ${{ steps.plan.outputs.functions }}
+      target: ${{ steps.plan.outputs.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate deployment request
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          MANUAL_DEPLOY: ${{ inputs.deploy }}
+          MANUAL_TARGET: ${{ inputs.target }}
+          MANUAL_FUNCTIONS: ${{ inputs.function_names }}
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const event = process.env.EVENT_NAME;
+          let request;
+          if (event === 'push') {
+            request = JSON.parse(fs.readFileSync('.github/firebase-release-request.json', 'utf8'));
+            if (request.approved !== true ||
+                typeof request.requestId !== 'string' ||
+                !/^[A-Za-z0-9_-]{8,80}$/.test(request.requestId)) {
+              throw new Error('A unique approved release request is required.');
+            }
+          } else {
+            request = {
+              approved: process.env.MANUAL_DEPLOY === 'true',
+              target: process.env.MANUAL_TARGET,
+              functionNames: process.env.MANUAL_FUNCTIONS
+            };
+          }
+          if (request.approved && process.env.REF !== 'refs/heads/main')
+            throw new Error('Production deployment is restricted to main.');
+          const targets = {
+            'all-functions': 'functions',
+            'firestore-rules': 'firestore:rules',
+            'firestore-indexes': 'firestore:indexes',
+            'storage-rules': 'storage',
+            'all-rules-and-indexes': 'firestore:rules,firestore:indexes,storage',
+            'all-backend': 'functions,firestore:rules,firestore:indexes,storage'
+          };
+          let only;
+          if (request.target === 'selected-functions') {
+            const names = String(request.functionNames || '').split(',').map(s => s.trim());
+            if (names.length > 10 || !names.every(s => /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(s)))
+              throw new Error('Choose 1 to 10 valid function export names.');
+            only = [...new Set(names)].map(s => 'functions:' + s).join(',');
+          } else if (Object.hasOwn(targets, request.target)) {
+            only = targets[request.target];
+          } else {
+            throw new Error('Unknown deployment target.');
+          }
+          const functions = only.split(',').some(s => s === 'functions' || s.startsWith('functions:'));
+          const deploy = request.approved === true;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,
+            'deploy=' + deploy + '\nonly=' + only + '\nfunctions=' + functions + '\ntarget=' + request.target + '\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            '### Firebase release plan\n- Project: momentumdis\n- Target: ' + only + '\n- Production deployment authorized: ' + deploy + '\n- Source: ' + process.env.GITHUB_SHA + '\n');
+          NODE
   validate:
+    needs: plan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,24 +117,30 @@ jobs:
       - run: npm run lint
       - run: npm run test:logic
       - run: npm run test:rules
+      - name: Verify generated Firestore rules match committed rules
+        run: git diff --exit-code -- firestore.rules
+      - run: npm run test:storage
       - run: npm --prefix functions run lint
       - run: npm --prefix functions run build
       - run: npx --yes firebase-tools@15.30.1 emulators:exec --only firestore --project momentum-rules-test "node --test functions/test/trusted-account-creation-emulator.test.cjs"
       - run: npm run build
   deploy:
-    needs: validate
-    if: ${{ inputs.deploy && github.ref == 'refs/heads/main' }}
+    needs: [plan, validate]
+    if: ${{ needs.plan.outputs.deploy == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm --prefix functions ci
+      - name: Install function dependencies
+        if: ${{ needs.plan.outputs.functions == 'true' }}
+        run: npm --prefix functions ci
       - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       - name: Resolve Firebase web configuration
+        if: ${{ needs.plan.outputs.functions == 'true' }}
         env:
           MOMENTUM_FIREBASE_WEB_API_KEY: ${{ secrets.MOMENTUM_FIREBASE_WEB_API_KEY }}
         run: |
@@ -95,4 +189,13 @@ jobs:
           }
           main().catch(error => { console.error(error.message); process.exitCode = 1; });
           NODE
-      - run: npx --yes firebase-tools@15.30.1 deploy --only functions:createCrmAccount --project momentumdis --non-interactive
+      - name: Deploy selected Firebase resources
+        env:
+          DEPLOY_ONLY: ${{ needs.plan.outputs.only }}
+        run: |
+          npx --yes firebase-tools@15.30.1 deploy --only "$DEPLOY_ONLY" --project momentumdis --non-interactive
+      - name: Record successful deployment
+        env:
+          DEPLOY_ONLY: ${{ needs.plan.outputs.only }}
+        run: |
+          printf '### Firebase deployment successful\n- Project: momentumdis\n- Target: %s\n- Commit: %s\n' "$DEPLOY_ONLY" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
