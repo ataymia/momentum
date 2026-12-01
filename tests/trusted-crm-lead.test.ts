@@ -18,3 +18,17 @@ test("connected lead workflows require server decisions, provenance and readback
  assert(screen.includes('momentumStorage.refreshKeys(["momentum-demo-workspace-v5","momentum-crm-v1"])'));
  assert(screen.includes("demoLeadWrite"));
 });
+
+test("unclaimed CRM is separately routed, paginated and source-verified",()=>{
+ const screen=readFileSync("components/prototype/crm-unclaimed-directory.tsx","utf8");
+ const directory=readFileSync("components/prototype/operations-hub.tsx","utf8");
+ const contacts=readFileSync("components/prototype/crm-contacts-experience.tsx","utf8");
+ const nav=readFileSync("lib/navigation-route-registry.ts","utf8");
+ assert(screen.includes("scope.accounts.filter(a=>!a.ownerId)"));
+ assert(screen.includes("const pageSize=50"));
+ assert(screen.includes('expectedOwnerId:"",targetUid:currentUser.id'));
+ assert(screen.includes("if(!receipt.readbackVerified)"));
+ assert(directory.includes("sortAccountsDirectory(assigned"));
+ assert(contacts.includes("new Set(assigned.map(a=>a.id))"));
+ assert(nav.includes('path: "/crm/unclaimed"'));
+});
