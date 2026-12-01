@@ -41,8 +41,8 @@ export const INTERNAL_PRODUCT_SKUS:ProductSku[]=[
 ];
 export const inventoryProductSkus=[...GOLDEN_EAGLE_SKUS,...INTERNAL_PRODUCT_SKUS];
 export function activeProductSkus(includeQa=false):ProductSku[]{
-  return [...GOLDEN_EAGLE_SKUS.filter((sku)=>sku.active),
-    ...(includeQa?[...INTERNAL_PRODUCT_SKUS,...liveTestSkus]:[])];
+  return [...inventoryProductSkus.filter((sku)=>sku.active),
+    ...(includeQa?liveTestSkus:[])];
 }
 export function liveTestSkuByName(value:string):ProductSku|undefined{
   const normalized=value.trim().toLowerCase();
