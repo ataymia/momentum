@@ -1,4 +1,4 @@
-import {GOLDEN_EAGLE_SKUS} from "./product-catalog";
+import {inventoryProductSkus} from "./product-catalog";
 
 export type CustomerRequestLine={skuId:string;cases:string};
 export type CustomerOrderDraft={
@@ -22,7 +22,7 @@ export function validateCustomerOrderDraft(
   return{ok:false,message:"Include 1 to 12 product lines."};
  if(note.trim().length>1000)
   return{ok:false,message:"Notes cannot exceed 1,000 characters."};
- const allowed=new Set(GOLDEN_EAGLE_SKUS.filter(sku=>sku.active&&!sku.testOnly)
+ const allowed=new Set(inventoryProductSkus.filter(sku=>sku.active&&!sku.testOnly)
   .map(sku=>sku.id));
  const seen=new Set<string>();
  let totalCases=0;
