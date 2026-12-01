@@ -10,7 +10,7 @@ import { useInventoryLedger } from "../../lib/inventory-ledger-context";
 import { canCancelOrder } from "../../lib/order-cancellation";
 import { matchingInventoryLots, orderLinesFor } from "../../lib/order-lines";
 import { filterOrderWorkspace, type OrderWorkspaceView } from "../../lib/order-workspace-views";
-import { GOLDEN_EAGLE_SKUS,registerLiveTestSkus,activeProductSkus } from "../../lib/product-catalog";
+import { inventoryProductSkus,registerLiveTestSkus,activeProductSkus } from "../../lib/product-catalog";
 import {listFirestoreCollection,getFirestoreDocument} from "../../lib/firebase-firestore-rest";
 import { useFirebaseSessionOptional } from "../../lib/firebase-session-context";
 import { firebaseFunctionUrl } from "../../lib/firebase-functions";
@@ -32,7 +32,7 @@ const lifecycle:OrderStatus[]=["Draft","Awaiting approval","Approved","Allocated
 const fulfillmentNext:Partial<Record<OrderStatus,"Allocated"|"Out for delivery"|"Delivered">>={Approved:"Allocated",Allocated:"Out for delivery","Out for delivery":"Delivered"};
 const tone=(status:OrderStatus)=>["Paid","Delivered"].includes(status)?"success" as const:status==="Cancelled"?"danger" as const:status==="Awaiting approval"?"warning" as const:status==="Draft"?"neutral" as const:"info" as const;
 type DraftLine={id:string;product:string;cases:number};
-const skuOptions=GOLDEN_EAGLE_SKUS.filter((sku)=>sku.active);
+const skuOptions=inventoryProductSkus.filter((sku)=>sku.active);
 const newLine=(product=skuOptions[0]?.description??"Golden Eagle",cases=10):DraftLine=>({id:`draft-${Date.now()}-${Math.random().toString(36).slice(2,6)}`,product,cases});
 
 export function OrdersPage(){
