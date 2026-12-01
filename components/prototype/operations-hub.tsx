@@ -83,6 +83,7 @@ import {CustomerConnectedPortal} from "./customer-connected-portal";
 import {WorkExceptionsExperience,CompletedWorkExperience} from "./work-review-experience";
 import {DealsDirectory,DealEditor} from "./crm-deals-experience";
 import {CrmContactsDirectory,CrmContactEditor} from "./crm-contacts-experience";
+import {CrmUnclaimedDirectory} from "./crm-unclaimed-directory";
 import {useCrm} from "../../lib/crm-context";
 import {sortAccountsDirectory,type AccountDirectorySort} from "../../lib/crm-directory-sort";
 import type { Order } from "../../lib/types";
@@ -110,7 +111,8 @@ const safeTab=(value:string|undefined,allowed:{key:string}[])=>(allowed.some(tab
 
 type AccountsSortField=AccountDirectorySort;
 function AccountsDirectory({leadMode=false}:{leadMode?:boolean}){
-  const {scope,data}=useWorkspace();
+  const {scope,data,currentUser}=useWorkspace();
+  const assigned=useMemo(()=>scope.accounts.filter(a=>!["Administrator","Sales Manager","Sales Representative"].includes(currentUser?.role??"")||Boolean(a.ownerId)),[scope.accounts,currentUser?.role]);
   const [query,setQuery]=useState("");
   const [sort,setSort]=useState<AccountsSortField>("name");
   const [ascending,setAscending]=useState(true);
@@ -122,18 +124,20 @@ function AccountsDirectory({leadMode=false}:{leadMode?:boolean}){
   const [followupAsOf,setFollowupAsOf]=useState(()=>new Date().toLocaleDateString("en-CA"));
   const [followupBucket,setFollowupBucket]=useState<"all"|"overdue"|"today"|"upcoming"|"unscheduled">("all");
   const names=useMemo(()=>new Map(data.users.map(u=>[u.id,u.name])),[data.users]);
-  const records=useMemo(()=>sortAccountsDirectory(scope.accounts
+  const records=useMemo(()=>sortAccountsDirectory(assigned
+    .filter(a=>!leadMode||["Prospect","Qualified","Sampled"].includes(a.stage))
     .filter(a=>repFilter==="all"||a.ownerId===repFilter)
     .filter(a=>stageFilter==="all"||a.stage===stageFilter)
     .filter(a=>(!fromDate||a.nextActionDate>=fromDate)&&(!throughDate||a.nextActionDate<=throughDate))
     .filter(a=>[a.name,a.location,a.contactName,a.postalCode,a.email,names.get(a.ownerId)].join(" ").toLowerCase().includes(query.trim().toLowerCase())),
-    sort,ascending,names),[scope.accounts,leadMode,repFilter,stageFilter,fromDate,throughDate,query,sort,ascending,names]);
+    sort,ascending,names),[assigned,leadMode,repFilter,stageFilter,fromDate,throughDate,query,sort,ascending,names]);
   const selectSort=(field:AccountsSortField)=>{if(sort===field)setAscending(v=>!v);else{setSort(field);setAscending(true);}};
   const header=(field:AccountsSortField,label:string)=><button type="button" aria-label={"Sort by "+label} aria-pressed={sort===field} onClick={()=>selectSort(field)}>{label} <ArrowUpDown size={14}/>{sort===field?<span className="prototype-sort-indicator" aria-hidden="true">{ascending?" ↑":" ↓"}</span>:null}</button>;
-  const repIds=[...new Set(scope.accounts.map(a=>a.ownerId).filter(Boolean))].sort((a,b)=>(names.get(a)??"").localeCompare(names.get(b)??""));
-  const stages=[...new Set(scope.accounts.map(a=>a.stage))].sort();
+  const repIds=[...new Set(assigned.map(a=>a.ownerId).filter(Boolean))].sort((a,b)=>(names.get(a)??"").localeCompare(names.get(b)??""));
+  const stages=[...new Set(assigned.map(a=>a.stage))].sort();
   return <div><Heading title={leadMode?"Leads":"Accounts & Customers"} description={leadMode?"All accessible leads in one list. Open any lead to see its current stage, next step and full history.":"Searchable, filtered and sortable business locations. Open any record for its linked customer profile."}/>
   {leadMode&&<CrmLeadCreator/>}
+  {["Administrator","Sales Manager","Sales Representative"].includes(currentUser?.role??"")&&<div className="prototype-controls"><OpenLink to="/crm/unclaimed">Browse unclaimed CRM</OpenLink></div>}
   <section className="prototype-panel">
     <div className="prototype-controls">
       <label className="prototype-search"><Search size={16}/><input aria-label="Search businesses" placeholder="Business, location, contact, ZIP, rep" value={query} onChange={e=>setQuery(e.target.value)}/></label>
@@ -1003,6 +1007,7 @@ export function PrototypeOperationsHub(){
   if(path==="/sales/customers")return <AccountsDirectory/>;
   if(segments[0]==="crm"&&segments[1]==="leads"&&segments[2])return <LeadRecord id={decodeURIComponent(segments[2])}/>;
   if(path==="/crm/leads")return <AccountsDirectory leadMode/>;
+  if(path==="/crm/unclaimed")return <CrmUnclaimedDirectory/>;
   if(path==="/crm/deals/new")return <DealEditor/>;
   if(segments[0]==="crm"&&segments[1]==="deals"&&segments[2])return <DealEditor id={decodeURIComponent(segments[2])}/>;
   if(path==="/crm/deals")return <DealsDirectory/>;
