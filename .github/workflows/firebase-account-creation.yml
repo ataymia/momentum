@@ -46,4 +46,53 @@ jobs:
       - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Resolve Firebase web configuration
+        env:
+          MOMENTUM_FIREBASE_WEB_API_KEY: ${{ secrets.MOMENTUM_FIREBASE_WEB_API_KEY }}
+        run: |
+          node <<'NODE'
+          const { createRequire } = require('node:module');
+          const { resolve } = require('node:path');
+          const { appendFileSync } = require('node:fs');
+          const project = 'momentumdis';
+          async function main() {
+            let key = process.env.MOMENTUM_FIREBASE_WEB_API_KEY?.trim();
+            if (!key) {
+              const requireFunctions = createRequire(resolve('functions/package.json'));
+              const { applicationDefault } = requireFunctions('firebase-admin/app');
+              const { access_token } = await applicationDefault().getAccessToken();
+              async function get(resource) {
+                const response = await fetch('https://firebase.googleapis.com/v1beta1/' + resource, {
+                  headers: { Authorization: 'Bearer ' + access_token }
+                });
+                if (!response.ok) throw new Error('Firebase app configuration lookup failed: HTTP ' + response.status);
+                return response.json();
+              }
+              const apps = [];
+              let pageToken;
+              do {
+                const page = await get('projects/' + project + '/webApps' +
+                  (pageToken ? '?pageToken=' + encodeURIComponent(pageToken) : ''));
+                apps.push(...(page.apps || []));
+                pageToken = page.nextPageToken;
+              } while (pageToken);
+              const keys = new Set();
+              for (const app of apps) {
+                if (!app.name || app.state === 'DELETED') continue;
+                const config = await get(app.name + '/config');
+                if (config.projectId !== project || !config.apiKey)
+                  throw new Error('Firebase app configuration is incomplete or belongs to another project.');
+                keys.add(config.apiKey);
+              }
+              if (keys.size !== 1)
+                throw new Error('No unique Firebase web API key found. Set MOMENTUM_FIREBASE_WEB_API_KEY as a repository secret.');
+              key = [...keys][0];
+            }
+            if (!/^[A-Za-z0-9_-]+$/.test(key)) throw new Error('Invalid Firebase web API key format.');
+            console.log('::add-mask::' + key);
+            appendFileSync('functions/.env.' + project, '\nMOMENTUM_FIREBASE_WEB_API_KEY=' + key + '\n', { mode: 0o600 });
+            console.log('Firebase web configuration resolved without printing its value.');
+          }
+          main().catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE
       - run: npx --yes firebase-tools@15.30.1 deploy --only functions:createCrmAccount --project momentumdis --non-interactive
