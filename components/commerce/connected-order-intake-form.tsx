@@ -1,20 +1,20 @@
 "use client";
 import {useRef,useState,type FormEvent} from "react";
-import {GOLDEN_EAGLE_SKUS,INTERNAL_PRODUCT_SKUS} from "../../lib/product-catalog";
+import {inventoryProductSkus} from "../../lib/product-catalog";
 import {useWorkspace} from "../../lib/workspace-context";
 import {useFirebaseSessionOptional} from "../../lib/firebase-session-context";
 import {submitConnectedOrderIntake,type OrderIntakeDraft} from "../../lib/firebase-order-intake";
 import {navigateToRoute} from "../../lib/navigation-store";
 import {MyConnectedOrderIntakes} from "./my-connected-order-intakes";
 
-const catalog=GOLDEN_EAGLE_SKUS.filter(s=>s.active&&!s.testOnly);
+const catalog=inventoryProductSkus.filter(s=>s.active&&!s.testOnly);
 type DraftLine={key:number;skuId:string;cases:string};
 const firstSku=catalog[0]?.id??"";
 
 /** Connected intake is NOT an order. No prices, tax, credit, delivery or stock posted. */
 export function ConnectedOrderIntakeForm(){
  const {scope,currentUser}=useWorkspace();
- const availableCatalog=currentUser?.role==="Administrator"?[...catalog,...INTERNAL_PRODUCT_SKUS]:catalog;
+ const availableCatalog=catalog;
  const firebase=useFirebaseSessionOptional();
  const [accountId,setAccountId]=useState("");
  const [search,setSearch]=useState("");
