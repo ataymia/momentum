@@ -63,18 +63,18 @@ export const accountIsVisible = (data: WorkspaceData, user: WorkspaceUser, accou
   if (user.role === "Delivery Driver") return data.orders.some((order) => order.accountId === account.id && ["Approved","Allocated","Out for delivery","Delivered","Paid"].includes(order.status));
   if (user.role === "Customer") return (user.accountIds ?? []).includes(account.id);
   if (["Brand Ambassador","Marketing"].includes(user.role)) return false;
-  if (user.role === "Sales Representative") return account.ownerId === user.id || (!account.ownerId && account.stage === "Prospect");
+  if (user.role === "Sales Representative") return account.ownerId === user.id || (!account.ownerId && ["Prospect","Qualified","Sampled"].includes(account.stage));
   // Unassigned customers remain visible to managers for safe reassignment.
   // Sales Representatives can self-claim only unassigned prospects, never
   // automatically inherit payment-bearing or already-active customers.
   return !account.ownerId || managedUserIds(data, user).has(account.ownerId);
 };
 
-/** Only an unassigned Prospect may be self-claimed. Existing customers still use managed responsibility transfer. */
+/** Only unassigned pre-sale leads may be self-claimed. Existing customers still use managed responsibility transfer. */
 export const canClaimUnassignedProspect = (user: WorkspaceUser | null | undefined, account: Account | null | undefined) => Boolean(
   user?.role === "Sales Representative" &&
   account &&
-  account.stage === "Prospect" &&
+  ["Prospect","Qualified","Sampled"].includes(account.stage) &&
   !account.ownerId,
 );
 
