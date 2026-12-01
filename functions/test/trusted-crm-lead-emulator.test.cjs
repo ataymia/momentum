@@ -155,3 +155,35 @@ test("CRM connected journey: create prospect, hand off to rep, qualify and recor
   .map(doc=>doc.exists?doc.data():null);
  assert.deepEqual(after,before,"CRM demand may not post inventory, orders, invoices or payments");
 });
+
+test("Unclaimed leads are claimed exactly once by an active representative",async()=>{
+ const accounts=db.doc("domains/workspace/fields/accounts");
+ const firstId="qa-unclaimed-"+suffix,secondId="qa-unclaimed2-"+suffix;
+ const currentCustomer="qa-active-"+suffix;
+ await Promise.all([
+  db.doc("userAccess/"+rep).set({role:"Sales Representative",team:"Sales",accountState:"Active"}),
+  db.doc("userAccess/"+rep2).set({role:"Sales Representative",team:"Sales",accountState:"Active"}),
+  accounts.set({items:[row(firstId,"","Prospect"),row(secondId,"","Qualified"),row(currentCustomer,"","Opening order")]}),
+  db.doc("domains/workspace/fields/activities").set({items:[]}),
+  db.doc("domains/crm/fields/responsibilityHistory").set({items:[]}),
+ ]);
+ await denied(commitTrustedCrmLead(rep,transfer(firstId,"",rep2),"wrongtarget"+key),403);
+ const results=await Promise.allSettled([
+  commitTrustedCrmLead(rep,transfer(firstId,"",rep),"claimfirst"+key),
+  commitTrustedCrmLead(rep2,transfer(firstId,"",rep2),"claimsecond"+key)
+ ]);
+ assert.equal(results.filter(x=>x.status==="fulfilled").length,1);
+ const winner=results[0].status==="fulfilled"?rep:rep2;
+ const winnerKey=winner===rep?"claimfirst"+key:"claimsecond"+key;
+ const receipt=await commitTrustedCrmLead(winner,transfer(firstId,"",winner),winnerKey);
+ assert.equal(receipt.replayed,true);
+ assert.equal(receipt.ownerId,winner);
+ const saved=(await accounts.get()).data().items.find(x=>x.id===firstId);
+ assert.equal(saved.ownerId,winner);
+ assert.equal(saved.accountManagerId,winner);
+ assert.equal(saved.stage,"Prospect");
+ assert.equal(saved.lifetimeCases,0);
+ assert.equal((await db.doc("domains/crm/fields/responsibilityHistory").get()).data().items.length,1);
+ assert.equal((await commitTrustedCrmLead(rep,transfer(secondId,"",rep),"claimqualified"+key)).ownerId,rep);
+ await denied(commitTrustedCrmLead(rep,transfer(currentCustomer,"",rep),"claimactive"+key),403);
+});
