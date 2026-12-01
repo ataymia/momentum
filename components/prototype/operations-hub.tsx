@@ -8,7 +8,8 @@ import { canVisitRoute, routeEntry, routeLabel } from "../../lib/navigation-rout
 import { navigateToRoute, useNavigationRoute } from "../../lib/navigation-store";
 import { SidebarRouteLink } from "../navigation/sidebar-route-link";
 import { GOLDEN_EAGLE_SKUS, skuForProductName, skuForTraceableProduct } from "../../lib/product-catalog";
-import {canAccessPage} from "../../lib/access";
+import {canAccessPage,canStartAccountOrder} from "../../lib/access";
+import {accountOrderPath} from "../../lib/navigation-route-contract";
 import {useInventoryLedger} from "../../lib/inventory-ledger-context";
 import {nodeLotBalance,reservedQuantity,warehouseAvailable,warehouseNodeId} from "../../lib/inventory-ledger";
 import {evaluateSalesRepAccountBonuses,type BonusMilestoneStatus} from "../../lib/bonus-engine";
@@ -447,6 +448,7 @@ function CustomerRecord({id,section}:{id:string;section:string}){
   const transactionHeader=(key:typeof transactionSort,label:string)=><th aria-sort={transactionSort===key?(transactionAscending?"ascending":"descending"):"none"}><button type="button" onClick={()=>{if(transactionSort===key)setTransactionAscending(v=>!v);else{setTransactionSort(key);setTransactionAscending(true);}}}>{label}</button></th>;
   const locationHeader=(key:typeof locationSort,label:string)=><th aria-sort={locationSort===key?(locationAscending?"ascending":"descending"):"none"}><button type="button" onClick={()=>{if(locationSort===key)setLocationAscending(v=>!v);else{setLocationSort(key);setLocationAscending(true);}}}>{label}</button></th>;
   return <div><Heading title={label} description="Linked customer locations, activity and source-backed records" back="/sales/customers"/>
+    {canStartAccountOrder(data,currentUser,loc)&&<div className="prototype-controls"><button type="button" className="prototype-primary-action" onClick={()=>navigateToRoute(accountOrderPath(loc.id))}>Start order</button><span className="prototype-note">For {loc.locationName??loc.name} · {loc.location}</span></div>}
     <Tabs base={path} items={CUSTOMER_TABS} current={tab}/>
     {tab==="overview"&&<div className="prototype-columns"><section className="prototype-panel"><h2>Contact & billing details</h2>
       <dl className="prototype-facts"><div><dt>Primary contact</dt><dd>{loc.contactName||"Not recorded"}</dd></div><div><dt>Email</dt><dd>{loc.email||"Not recorded"}</dd></div><div><dt>Phone</dt><dd>{loc.phone||"Not recorded"}</dd></div>
@@ -496,7 +498,7 @@ function CustomerRecord({id,section}:{id:string;section:string}){
     </section>}
     {tab==="locations"&&<section className="prototype-panel"><h2>Related locations</h2><p className="prototype-note">Only explicitly linked customer IDs are grouped. Same-name records are not merged automatically.</p>
       <label>Search locations <input type="search" aria-label="Search related customer locations" value={locationSearch} onChange={e=>setLocationSearch(e.target.value)}/></label>
-      <div className="prototype-table-scroll"><table className="prototype-table"><thead><tr>{locationHeader("location","Location")}{locationHeader("zip","ZIP")}{locationHeader("rep","Assigned representative")}{locationHeader("id","Account ID")}</tr></thead><tbody>{visibleLocations.map(a=><tr key={a.id}><td>{a.locationName??a.name}</td><td>{a.postalCode??"Unknown"}</td><td>{data.users.find(u=>u.id===a.ownerId)?.name??"Unassigned"}</td><td className="prototype-small">{a.id}</td></tr>)}</tbody></table></div></section>}
+      <div className="prototype-table-scroll"><table className="prototype-table"><thead><tr>{locationHeader("location","Location")}{locationHeader("zip","ZIP")}{locationHeader("rep","Assigned representative")}{locationHeader("id","Account ID")}<th>Order</th></tr></thead><tbody>{visibleLocations.map(a=><tr key={a.id}><td>{a.locationName??a.name}</td><td>{a.postalCode??"Unknown"}</td><td>{data.users.find(u=>u.id===a.ownerId)?.name??"Unassigned"}</td><td className="prototype-small">{a.id}</td><td>{canStartAccountOrder(data,currentUser,a)&&<button type="button" onClick={()=>navigateToRoute(accountOrderPath(a.id))}>Start order</button>}</td></tr>)}</tbody></table></div></section>}
     {tab==="documents"&&<CrmCustomerDocuments customer={parent} locations={locations} invoices={finance?.invoices??[]} invoiceReadAuthorized={finance!==null} customerPath={path}/>}
     {tab==="representatives"&&<CrmCustomerRepresentatives locations={locations}/>}
     {tab==="activity"&&<CrmCustomerActivity locations={locations} canonicalActivities={activities}/>}
@@ -979,6 +981,7 @@ export function PrototypeOperationsHub(){
   if(path==="/work/exceptions")return <WorkExceptionsExperience/>;
 
   if(path==="/sales/orders/new")return <OrderEditor/>;
+  if(segments[0]==="sales"&&segments[1]==="orders"&&segments[2]==="new"&&segments[3]==="account"&&segments[4]&&segments.length===5)return <OrderEditor initialAccountId={decodeURIComponent(segments[4])}/>;
   if(segments[0]==="sales"&&segments[1]==="orders"&&segments[2]&&segments[3]==="edit")return <OrderEditor orderId={decodeURIComponent(segments[2])}/>;
   if(segments[0]==="sales"&&segments[1]==="orders"&&segments[2])return currentUser?.role==="Customer"?<CustomerOrderRecord id={decodeURIComponent(segments[2])} section="orders"/>:<OrderDetail id={decodeURIComponent(segments[2])}/>;
   if(segments[0]==="sales"&&segments[1]==="invoices"&&segments[2])return <InvoiceDetail id={decodeURIComponent(segments[2])}/>;

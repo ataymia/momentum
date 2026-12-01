@@ -12,11 +12,11 @@ type DraftLine={key:number;skuId:string;cases:string};
 const firstSku=catalog[0]?.id??"";
 
 /** Connected intake is NOT an order. No prices, tax, credit, delivery or stock posted. */
-export function ConnectedOrderIntakeForm(){
+export function ConnectedOrderIntakeForm({initialAccountId}:{initialAccountId?:string}={}){
  const {scope,currentUser}=useWorkspace();
  const availableCatalog=catalog;
  const firebase=useFirebaseSessionOptional();
- const [accountId,setAccountId]=useState("");
+ const [accountId,setAccountId]=useState(initialAccountId??"");
  const [search,setSearch]=useState("");
  const [lines,setLines]=useState<DraftLine[]>([{key:1,skuId:firstSku,cases:""}]);
  const [nextLine,setNextLine]=useState(2);
@@ -74,14 +74,14 @@ export function ConnectedOrderIntakeForm(){
   </section>
   <form className="prototype-order-form" onSubmit={event=>void submit(event)}>
    <section className="prototype-panel"><h2>1. Customer location</h2>
-    <label className="prototype-search">Find customer <input aria-label="Find order intake customer" value={search}
+    {initialAccountId?<p><strong>{account?.name??"Location unavailable"}</strong> · {account?.locationName??account?.location} · {account?.postalCode}</p>:<><label className="prototype-search">Find customer <input aria-label="Find order intake customer" value={search}
      onChange={event=>setSearch(event.target.value)} placeholder="Search account or ZIP"/></label>
     <label className="prototype-form-field">Requested for
      <select aria-label="Order intake account" value={accountId} onChange={event=>setAccountId(event.target.value)}>
       <option value="">Select an accessible location</option>
       {accounts.map(item=><option key={item.id} value={item.id}>{item.name} · {item.location}</option>)}
      </select>
-    </label>
+    </label></>}
     {account&&<p className="prototype-note">Account ID: {account.id}. The system will verify that you are allowed to submit a request for this location.</p>}
    </section>
    <section className="prototype-panel"><h2>2. Catalog products and requested cases</h2>
@@ -107,7 +107,7 @@ export function ConnectedOrderIntakeForm(){
     <p className="prototype-note">Financial amount: not quoted. Status: Needs commercial review. This request must not appear in sales, cash, inventory, commission or invoice totals.</p>
     {message&&<p role="status" className="prototype-note">{message}</p>}
     <div className="prototype-form-actions">
-     <button type="button" onClick={()=>navigateToRoute("/sales/orders")}>Back to orders</button>
+     <button type="button" onClick={()=>navigateToRoute(initialAccountId?"/sales/customers/"+encodeURIComponent(initialAccountId):"/sales/orders")}>{initialAccountId?"Back to account":"Back to orders"}</button>
      <button type="submit" disabled={busy||!valid}>{busy?"Submitting…":completedId?"Source intake recorded":"Submit nonbinding review request"}</button>
     </div>
    </section>

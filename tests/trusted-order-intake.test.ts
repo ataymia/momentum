@@ -141,3 +141,18 @@ test("New approvals atomically produce a sales order and draft invoice, or remai
  assert.match(queue,/Approve & create order \+ draft invoice/);
  assert.match(queue,/receipt\.orderId!==readback\.orderId/);
 });
+
+
+test("Account and related location order actions preserve the exact scoped location",()=>{
+ const hub=readFileSync("components/prototype/operations-hub.tsx","utf8");
+ const editor=readFileSync("components/prototype/order-actions.tsx","utf8");
+ const form=readFileSync("components/commerce/connected-order-intake-form.tsx","utf8");
+ assert(hub.includes("accountOrderPath(loc.id)"));
+ assert(hub.includes("accountOrderPath(a.id)"));
+ assert(hub.includes("initialAccountId={decodeURIComponent(segments[4])}"));
+ assert(editor.includes("canStartAccountOrder(data,currentUser,initialAccount)"));
+ assert(editor.includes("initialAccountId={initialAccountId}"));
+ assert(form.includes("useState(initialAccountId??\"\")"));
+ assert(form.includes("accountId:account.id"));
+ assert(form.includes("submitConnectedOrderIntake"));
+});

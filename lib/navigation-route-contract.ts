@@ -16,6 +16,7 @@ type RecordRouteDefinition = RecordRouteMatch & { pattern: RegExp };
 
 const RECORD_ROUTES: readonly RecordRouteDefinition[] = [
   { pattern: /^\/sales\/customers\/[^/]+(?:\/(?:overview|comments|transactions|mails|statements|locations|documents|representatives|activity))?$/, page: "accounts", label: "Customer details", prototype: true },
+  { pattern: /^\/sales\/orders\/new\/account\/[^/]+$/, page: "orders", label: "Start account order", prototype: true },
   { pattern: /^\/sales\/orders\/new$/, page: "orders", label: "Create sales order", prototype: true },
   { pattern: /^\/sales\/orders\/[^/]+\/edit$/, page: "orders", label: "Edit sales order", prototype: true },
   { pattern: /^\/sales\/orders\/[^/]+$/, page: "orders", label: "Order details", prototype: true },
@@ -88,3 +89,6 @@ export function routeHref(path: string, basePath = ""): string {
   const base = basePath.replace(/\/+$/, "");
   return base + (path || "/");
 }
+
+/** Preserve the exact account location through refresh and browser history. */
+export const accountOrderPath = (accountId:string) => "/sales/orders/new/account/"+encodeURIComponent(accountId);

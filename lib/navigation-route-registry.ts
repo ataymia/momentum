@@ -310,6 +310,7 @@ export function canVisitRoute(user: WorkspaceUser | null, path: string): boolean
   }
   if(clean==="/inventory/locations"||clean.startsWith("/inventory/locations/"))
     return ["Administrator","Operations","Warehouse"].includes(user.role);
+  if(clean.startsWith("/sales/orders/new/account/"))return ["Administrator","Sales Manager","Sales Representative"].includes(user.role);
   if(clean==="/crm/unclaimed")return ["Administrator","Sales Manager","Sales Representative"].includes(user.role);
   if(clean==="/crm/self-delivery")return user.role==="Sales Representative"||user.role==="Administrator";
   // Copying a URL must not bypass employee confidentiality when a module is hidden in navigation.

@@ -128,3 +128,13 @@ test("R05–R09 staff see their own Account rather than the HR administration me
     assert(!canShowModuleInMenu(employee,"/people/payroll"),role+" payroll");
   }
 });
+
+
+test("Account order route is available to sales roles, not customers or other departments",()=>{
+ const path="/sales/orders/new/account/location-123";
+ assert.equal(pageForPath(path),"orders");
+ assert(requiresPrototypePage(path));
+ for(const role of ["Administrator","Sales Manager","Sales Representative"] as const)assert(canVisitRoute(person(role),path),role);
+ for(const role of ["Customer","Warehouse","Operations","Delivery Driver","Marketing"] as const)assert(!canVisitRoute(person(role),path),role);
+ assert(!canVisitRoute(person("Administrator"),"/sales/orders/new/account/%2Fother"));
+});

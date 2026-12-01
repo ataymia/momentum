@@ -10,7 +10,7 @@
  */
 import {useMemo,useState,type FormEvent} from "react";
 import {ArrowLeft,CheckCircle2,Plus,Search,ShieldCheck,Trash2} from "lucide-react";
-import {canCreateOrder,canReviewApproval} from "../../lib/access";
+import {canCreateOrder,canReviewApproval,canStartAccountOrder} from "../../lib/access";
 import {hasCompleteDeliveryAddress,deliveryAddressLabel} from "../../lib/account-address";
 import {approvalForOrder} from "../../lib/order-approval-engine";
 import {evaluatePartnerPricing} from "../../lib/pricing-engine";
@@ -49,26 +49,28 @@ function DemoGuard({isDemo}:{isDemo:boolean}){
     <p>{isDemo&&momentumStorage.mode()==="local"?"Local-only demo: actions change demonstration records on this device, not production commerce records.":"Read-only prototype: order mutations and approvals require local demo mode with no connected persistence backend. They cannot change a connected company database while the redesign is under review."}</p>
   </div>;
 }
-export function OrderEditor({orderId}:{orderId?:string}){
-  const {scope,currentUser}=useWorkspace();
+export function OrderEditor({orderId,initialAccountId}:{orderId?:string;initialAccountId?:string}){
+  const {scope,data,currentUser}=useWorkspace();
   const runtime=useRuntimeMode();
   const firebase=useFirebaseSessionOptional();
+  const initialAccount=initialAccountId?scope.accounts.find(a=>a.id===initialAccountId):undefined;
+  if(initialAccountId&&(!initialAccount||!canStartAccountOrder(data,currentUser,initialAccount)))return <div className="prototype-empty">Customer location unavailable or not authorized for your sales account.</div>;
   if(!orderId&&!runtime.isDemo&&firebase?.session&&currentUser&&
     ["Administrator","Sales Manager","Sales Representative"].includes(currentUser.role))
-    return <ConnectedOrderIntakeForm/>;
+    return initialAccountId?<ConnectedOrderIntakeForm key={initialAccountId} initialAccountId={initialAccountId}/>:<ConnectedOrderIntakeForm/>;
   const order=orderId?scope.orders.find(o=>o.id===orderId&&!o.testOnly):undefined;
   // Mount the form only when the deep-linked record is loaded. Otherwise its
   // initial fields would silently retain the blank state from an earlier render.
   if(orderId&&!order)return <div className="prototype-empty">Order not found or not yet loaded for this account.</div>;
-  return <OrderEditorForm key={orderId??"new"} orderId={orderId} initialOrder={order}/>;
+  return <OrderEditorForm key={orderId??initialAccountId??"new"} orderId={orderId} initialOrder={order} initialAccountId={initialAccountId}/>;
 }
-function OrderEditorForm({orderId,initialOrder}:{orderId?:string;initialOrder?:Order}){
+function OrderEditorForm({orderId,initialOrder,initialAccountId}:{orderId?:string;initialOrder?:Order;initialAccountId?:string}){
   const {data,scope,currentUser,createOrder,editOrder}=useWorkspace();
   const {ledger,releaseOrderReservationsForEdit}=useInventoryLedger();
   const runtime=useRuntimeMode();
   const order=initialOrder;
   const initialLines=order?orderLinesFor(order):[];
-  const [accountId,setAccountId]=useState(order?.accountId??"");
+  const [accountId,setAccountId]=useState(order?.accountId??initialAccountId??"");
   const [accountSearch,setAccountSearch]=useState("");
   const [counter,setCounter]=useState(initialLines.length+1);
   const [draft,setDraft]=useState<LineDraft[]>(initialLines.length?initialLines.map((line,index)=>({
@@ -93,7 +95,7 @@ function OrderEditorForm({orderId,initialOrder}:{orderId?:string;initialOrder?:O
   const priceValid=typeof unitPrice==="number"&&Number.isFinite(unitPrice)&&unitPrice>0;
   const valid=Boolean(selected&&hasCompleteDeliveryAddress(selected)&&readyRows&&priceValid);
   const writeEnabled=runtime.isDemo&&momentumStorage.mode()==="local"&&canUse&&(!existing||canEdit);
-  const reference=existing?"/sales/orders/"+encodeURIComponent(orderId!):"/sales/orders";
+  const reference=existing?"/sales/orders/"+encodeURIComponent(orderId!):initialAccountId?"/sales/customers/"+encodeURIComponent(initialAccountId):"/sales/orders";
   if(!canUse)return <div className="prototype-empty">Order creation is not available to your role. Customer checkout remains in the customer portal.</div>;
   if(existing&&!order)return <div className="prototype-empty">Order not found or outside your authorized scope.</div>;
   const save=async(event:FormEvent<HTMLFormElement>)=>{
@@ -129,7 +131,7 @@ function OrderEditorForm({orderId,initialOrder}:{orderId?:string;initialOrder?:O
     <DemoGuard isDemo={runtime.isDemo}/>
     <form className="prototype-order-form" onSubmit={e=>void save(e)}>
       <section className="prototype-panel"><h2>1. Customer and delivery location</h2>
-        {existing?<p><strong>{selected?.name}</strong> · {selected?.location}</p>:<>
+        {existing||initialAccountId?<p><strong>{selected?.name}</strong> · {selected?.location}</p>:<>
         <label className="prototype-search"><Search size={15}/><input aria-label="Search customer locations" placeholder="Filter accounts by business or ZIP" value={accountSearch} onChange={e=>setAccountSearch(e.target.value)}/></label>
         <label className="prototype-form-field">Customer location<select aria-label="Order customer location" value={accountId} onChange={e=>{setAccountId(e.target.value);setMessage("");}}><option value="">Select an accessible account</option>{options.map(a=><option key={a.id} value={a.id}>{a.name} · {a.location}{a.postalCode?" · "+a.postalCode:""}</option>)}</select></label></>}
         <dl className="prototype-facts"><div><dt>Delivery address</dt><dd>{selected?deliveryAddressLabel(selected)||"Incomplete":"Select a location"}</dd></div>

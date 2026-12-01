@@ -17,6 +17,13 @@ export const canAccessPage = (user: WorkspaceUser | null, page: PageKey) => Bool
 export const isCustomer = (user: WorkspaceUser | null) => user?.role === "Customer";
 export const canCreateAccount = (user: WorkspaceUser | null) => Boolean(user && ["Administrator","Sales Manager","Sales Representative"].includes(user.role));
 export const canCreateOrder = (user: WorkspaceUser | null) => Boolean(user && ["Administrator","Sales Manager","Sales Representative","Customer"].includes(user.role));
+/** UI eligibility mirrors connected order-intake ownership. Server still rechecks active access. */
+export const canStartAccountOrder = (data: WorkspaceData, user: WorkspaceUser | null, account: Account) => {
+  if(!user||!canCreateOrder(user)||user.role==="Customer")return false;
+  if(user.role==="Administrator")return true;
+  if(account.ownerId===user.id)return true;
+  return user.role==="Sales Manager"&&data.users.some(owner=>owner.id===account.ownerId&&owner.role==="Sales Representative"&&owner.team==="Sales"&&owner.managerId===user.id&&owner.employmentStatus!=="Separated");
+};
 export const canAdvanceFulfillment = (user: WorkspaceUser | null) => Boolean(user && ["Administrator","Operations","Delivery Driver"].includes(user.role));
 export const canManageSchedule = (user: WorkspaceUser | null) => Boolean(user && ["Administrator","Sales Manager","Operations"].includes(user.role));
 export const canCreateScheduleItem = (user: WorkspaceUser | null) => Boolean(user && ["Administrator","Sales Manager","Sales Representative","Operations"].includes(user.role));
