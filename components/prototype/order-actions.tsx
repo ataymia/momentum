@@ -14,7 +14,7 @@ import {canCreateOrder,canReviewApproval} from "../../lib/access";
 import {hasCompleteDeliveryAddress,deliveryAddressLabel} from "../../lib/account-address";
 import {approvalForOrder} from "../../lib/order-approval-engine";
 import {evaluatePartnerPricing} from "../../lib/pricing-engine";
-import {GOLDEN_EAGLE_SKUS,skuForProductName} from "../../lib/product-catalog";
+import {inventoryProductSkus,skuForProductName} from "../../lib/product-catalog";
 import {orderLinesFor} from "../../lib/order-lines";
 import {productInventoryStatus} from "../../lib/inventory-ledger";
 import {useInventoryLedger} from "../../lib/inventory-ledger-context";
@@ -29,7 +29,7 @@ import {canVisitRoute} from "../../lib/navigation-route-registry";
 import type {Approval,Order} from "../../lib/types";
 
 type LineDraft={key:number;product:string;cases:string};
-const catalog=GOLDEN_EAGLE_SKUS.filter(sku=>sku.active&&!sku.testOnly);
+const catalog=inventoryProductSkus.filter(sku=>sku.active&&!sku.testOnly);
 const formatMoney=(value:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(value);
 const valueDate=(raw:string|undefined)=>raw?.slice(0,10)??"Not recorded";
 const newLine=(key:number,product=catalog[0]?.description??""):LineDraft=>({key,product,cases:""});
