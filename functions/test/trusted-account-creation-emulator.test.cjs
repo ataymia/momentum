@@ -25,7 +25,7 @@ const account={
  deliveryAddressSameAsBusiness:true,taxDocumentType:"Undetermined",
 };
 after(async()=>{await deleteApp(app);});
-test("R18 customer and location creation is atomic, replay-safe and manager-only",async()=>{
+test("R18 customer and location creation is atomic, replay-safe and available to active sales reps",async()=>{
  const accounts=db.doc("domains/workspace/fields/accounts");
  const customers=db.doc("domains/workspace/fields/customers");
  const activities=db.doc("domains/workspace/fields/activities");
@@ -61,8 +61,13 @@ test("R18 customer and location creation is atomic, replay-safe and manager-only
   e=>e instanceof TrustedAccountCreationError&&e.status===409);
  await assert.rejects(()=>createTrustedCrmAccount(manager,account,"new"+key),
   e=>e instanceof TrustedAccountCreationError&&e.status===409);
- await assert.rejects(()=>createTrustedCrmAccount(rep,{...account,name:"Other",legalBusinessName:"Other"},"rep"+key),
-  e=>e instanceof TrustedAccountCreationError&&e.status===403);
+ const repAccount={...account,name:"QA Rep Market "+suffix,legalBusinessName:"QA Rep Market "+suffix,customerName:"QA Rep Market "+suffix};
+ const repReceipt=await createTrustedCrmAccount(rep,repAccount,"rep"+key);
+ assert.equal(repReceipt.replayed,false);
+ const repRow=(await accounts.get()).data().items.find(r=>r.id===repReceipt.accountId);
+ assert.equal(repRow.createdByUid,rep);
+ assert.equal(repRow.ownerId,rep);
+ assert.equal((await db.doc("accountCreatorProvenance/"+repReceipt.accountId).get()).data().creatorUid,rep);
  await assert.rejects(()=>createTrustedCrmAccount(admin,{...account,ein:"12-3456789"},"ein"+key),
   e=>e instanceof TrustedAccountCreationError&&e.status===400);
  await assert.rejects(()=>createTrustedCrmAccount(admin,{...account,ownerId:admin},"forge"+key),
@@ -70,5 +75,5 @@ test("R18 customer and location creation is atomic, replay-safe and manager-only
  await db.doc("userAccess/"+manager).update({accountState:"Suspended"});
  await assert.rejects(()=>createTrustedCrmAccount(manager,{...account,name:"Suspended",legalBusinessName:"Suspended"},"stop"+key),
   e=>e instanceof TrustedAccountCreationError&&e.status===403);
- assert.equal((await accounts.get()).data().items.length,1);
+ assert.equal((await accounts.get()).data().items.length,2);
 });

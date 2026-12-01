@@ -357,14 +357,14 @@ export async function commitQuickInventoryReceipt(actor:string,body:unknown):Pro
   const input=body.lots;
   const stamp=at();
   const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Phoenix",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
-  const day=["year","month","day"].map(p=>parts.find(v=>v.type===p)?.value??"").join("-");
+  const day=["year","month","day"].map((p)=>parts.find((v)=>v.type===p)?.value??"").join("-");
   const validDate=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
   const codes=new Set<string>();
   const additions=input.map((raw:unknown)=>{
     if(!obj(raw))return fail(400,"Invalid lot.");
     const product=txt(raw.product),lotCode=txt(raw.lotCode),receivedAt=txt(raw.receivedAt),bestBy=txt(raw.bestBy),location=txt(raw.location),quantity=num(raw.onHand);
     const identity=JSON.stringify([key(product),key(lotCode)]);
-    if(!catalog.some(s=>s.description===product))return fail(400,"Choose a valid catalog product.");
+    if(!catalog.some((s)=>s.description===product))return fail(400,"Choose a valid catalog product.");
     if(!lotCode||lotCode.length>120)return fail(400,"Enter a lot code of 1 to 120 characters. Numbers are allowed.");
     if(codes.has(identity))return fail(400,"Combine quantities for the same product and lot in one receipt.");
     if(!location||location.length>160)return fail(400,"Enter a receiving location.");
@@ -375,19 +375,19 @@ export async function commitQuickInventoryReceipt(actor:string,body:unknown):Pro
     return {id:uid("lot-receipt"),product,lotCode,receivedAt,bestBy,location,onHand:quantity,reserved:0,available:quantity,status:"Available"};
   });
   const db=getFirestore();
-  return db.runTransaction(async tx=>{
-    const refs=[paths.access(actor),paths.lots,paths.extraLots,paths.movements,paths.nodes,paths.locks].map(p=>db.doc(p));
+  return db.runTransaction(async (tx)=>{
+    const refs=[paths.access(actor),paths.lots,paths.extraLots,paths.movements,paths.nodes,paths.locks].map((p)=>db.doc(p));
     const receiptRef=db.doc("inventoryReceiptRequests/"+actor+"_"+requestId);
     const fingerprint=JSON.stringify(additions.map(({product,lotCode,receivedAt,bestBy,location,onHand})=>({product,lotCode,receivedAt,bestBy,location,onHand})));
-    const [access,base,extra,moves,nodes,locks,receipt]=await Promise.all([...refs,receiptRef].map(ref=>tx.get(ref)));
+    const [access,base,extra,moves,nodes,locks,receipt]=await Promise.all([...refs,receiptRef].map((ref)=>tx.get(ref)));
     if(access.data()?.role!=="Administrator"||access.data()?.accountState!=="Active")return fail(403,"Active administrator access is required.");
     if(receipt.exists){
       const saved=receipt.data();
       if(saved?.actorId!==actor||saved?.fingerprint!==fingerprint||!Array.isArray(saved?.lotIds))return fail(409,"This receipt ID belongs to different details. Review the original receipt.");
       return {lotIds:saved.lotIds as string[],replayed:true};
     }
-    const locked=items(locks.data()).some(l=>txt(l.domain)==="Inventory"&&!l.releasedAt&&
-      (txt(l.startDate)<=day&&txt(l.endDate)>=day||additions.some(a=>txt(l.startDate)<=a.receivedAt&&txt(l.endDate)>=a.receivedAt)));
+    const locked=items(locks.data()).some((l)=>txt(l.domain)==="Inventory"&&!l.releasedAt&&
+      (txt(l.startDate)<=day&&txt(l.endDate)>=day||additions.some((a)=>txt(l.startDate)<=a.receivedAt&&txt(l.endDate)>=a.receivedAt)));
     if(locked)return fail(409,"Inventory period is locked.");
     const prior=[...items(base.data()),...items(extra.data())];
     const oldMoves=items(moves.data());
@@ -395,7 +395,7 @@ export async function commitQuickInventoryReceipt(actor:string,body:unknown):Pro
     const receiptMoves:Row[]=[];
     const lotIds:string[]=[];
     for(const addition of additions){
-      const matched=[...new Map(prior.filter(l=>key(txt(l.product))===key(addition.product)&&key(txt(l.lotCode))===key(addition.lotCode)).map(l=>[txt(l.id),l])).values()];
+      const matched=[...new Map(prior.filter((l)=>key(txt(l.product))===key(addition.product)&&key(txt(l.lotCode))===key(addition.lotCode)).map((l)=>[txt(l.id),l])).values()];
       if(matched.length>1)return fail(409,addition.product+": multiple records have lot "+addition.lotCode+". Reconcile them first.");
       const existing=matched[0];
       if(existing&&txt(existing.bestBy)!==addition.bestBy)return fail(409,addition.product+": lot "+addition.lotCode+" already has best-by "+txt(existing.bestBy)+". Use the original date or correct the lot record.");
@@ -410,7 +410,7 @@ export async function commitQuickInventoryReceipt(actor:string,body:unknown):Pro
     const savedNodes=items(nodes.data());
     const required=[{id:warehouse,name:"Phoenix warehouse",type:"Warehouse",active:true},{id:"node-external",name:"Outside source",type:"External",active:true}];
     for(const n of required){
-      const old=savedNodes.find(x=>x.id===n.id);
+      const old=savedNodes.find((x)=>x.id===n.id);
       if(old&&(old.type!==n.type||old.active!==true))return fail(409,"Warehouse custody node requires reconciliation.");
       if(!old)savedNodes.push(n);
     }
@@ -429,24 +429,24 @@ export async function commitQuickInventoryReceipt(actor:string,body:unknown):Pro
 /** Change terminal order visibility without cancelling or changing financial records.
  * @param {string} actor Verified administrator UID.
  * @param {unknown} body Visibility request.
- * @return {Promise<{orderId:string;hidden:boolean}>} Confirmed visibility state.
+ * @return {Promise<{orderId:string,hidden:boolean}>} Confirmed visibility state.
  */
 export async function commitAdminOrderVisibility(actor:string,body:unknown):Promise<{orderId:string;hidden:boolean}>{
   if(!actor||!obj(body)||!txt(body.orderId)||typeof body.hidden!=="boolean")return fail(400,"Invalid order visibility request.");
   const orderId=txt(body.orderId),hidden=body.hidden;
   const db=getFirestore(),stamp=at();
-  return db.runTransaction(async tx=>{
-    const refs=[paths.access(actor),paths.commercial,paths.workspace].map(p=>db.doc(p));
-    const [access,commercial,workspace]=await Promise.all(refs.map(ref=>tx.get(ref)));
+  return db.runTransaction(async (tx)=>{
+    const refs=[paths.access(actor),paths.commercial,paths.workspace].map((p)=>db.doc(p));
+    const [access,commercial,workspace]=await Promise.all(refs.map((ref)=>tx.get(ref)));
     if(access.data()?.role!=="Administrator"||access.data()?.accountState!=="Active")return fail(403,"Active administrator access is required.");
     const registers=[items(commercial.data()),items(workspace.data())];
-    const matches=registers.flatMap(rows=>rows.filter(o=>o.id===orderId));
+    const matches=registers.flatMap((rows)=>rows.filter((o)=>o.id===orderId));
     if(!matches.length)return fail(404,"Order not found.");
-    if(hidden&&!matches.every(o=>["Delivered","Paid","Cancelled"].includes(txt(o.status))))return fail(409,"Finish or cancel the order before hiding it.");
+    if(hidden&&!matches.every((o)=>["Delivered","Paid","Cancelled"].includes(txt(o.status))))return fail(409,"Finish or cancel the order before hiding it.");
     const versions:Record<string,string>={};
     registers.forEach((rows,i)=>{
-      if(!rows.some(o=>o.id===orderId))return;
-      const updated=rows.map(o=>{
+      if(!rows.some((o)=>o.id===orderId))return;
+      const updated=rows.map((o)=>{
         if(o.id!==orderId)return o;
         const next={...o};
         if(hidden){next.hiddenAt=stamp;next.hiddenBy=actor;}

@@ -81,7 +81,8 @@ export async function createTrustedCrmAccount(
       ]);
     const actor=access.data();
     if (actor?.accountState!=="Active"||
-      !["Administrator", "Sales Manager"].includes(str(actor?.role))) {
+      !["Administrator", "Sales Manager", "Sales Representative"]
+        .includes(str(actor?.role))) {
       throw new TrustedAccountCreationError(403, "Not authorized to create.");
     }
 

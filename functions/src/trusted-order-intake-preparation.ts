@@ -111,7 +111,7 @@ export async function prepareApprovedIntakeInTransaction(
   throw new OrderIntakeError(409,"Net 30 requires a recorded approved credit decision.");
  if(manual?.terms==="Custom"&&!string(customer.customPaymentTerms))
   throw new OrderIntakeError(409,"Custom terms must be documented in the customer record.");
- const fixedPrice=(id:string)=>{const sku=catalog.find(s=>s.skuId===id);return sku&&"fixedCaseCents" in sku?sku.fixedCaseCents:null;};
+ const fixedPrice=(id:string)=>{const sku=catalog.find(s=>s.skuId===id); return sku&&"fixedCaseCents" in sku?sku.fixedCaseCents:null;};
  if((!unitCents&&intake.lines.some(l=>fixedPrice(l.skuId)===null))||!terms)return{status:"Needs pricing",message:"Confirm the authorized price per case and payment terms before creating the order and invoice."};
  if(!Array.isArray(intake.lines)||intake.lines.length<1||intake.lines.length>12||
    intake.lines.some(l=>!Number.isSafeInteger(l.cases)||l.cases<1||l.cases>10000||!string(l.description)))
