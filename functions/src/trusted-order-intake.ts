@@ -27,8 +27,8 @@ export const catalog=[
  {skuId:"ge-red-250ml-24",description:"0.25L (8.4oz) Golden Eagle RED Edition (24pack)",casePack:24},
  {skuId:"ge-blue-zero-250ml-24",description:"0.25L (8.4oz) Golden Eagle Blue (Zero) Edition (24pack)",casePack:24},
  {skuId:"ge-strawberry-250ml-24",description:"0.25L (8.4oz) Golden Eagle Strawberry Edition (24pack)",casePack:24},
- {skuId:"drink-1-24",description:"Test Drink 1",casePack:24,internalOnly:true,fixedCaseCents:1},
- {skuId:"drink-2-24",description:"Test Drink 2",casePack:24,internalOnly:true,fixedCaseCents:1},
+ {skuId:"drink-1-24",description:"Test Drink 1",casePack:24,fixedCaseCents:1},
+ {skuId:"drink-2-24",description:"Test Drink 2",casePack:24,fixedCaseCents:1},
 ] as const;
 const skuMap=new Map<string,typeof catalog[number]>(catalog.map(s=>[s.skuId,s]));
 const text=(v:unknown)=>typeof v==="string"?v.trim():"";
@@ -130,8 +130,6 @@ export async function submitTrustedOrderIntake(
   if(text(actor?.accountState)!=="Active"||
    !["Administrator","Sales Manager","Sales Representative","Customer"].includes(role))
    throw new OrderIntakeError(403,"An active authorized account identity is required.");
-  if(role!=="Administrator"&&draft.lines.some(l=>catalog.some(s=>s.skuId===l.skuId&&"internalOnly" in s&&s.internalOnly)))
-   throw new OrderIntakeError(403,"This catalog item is available for internal administrator ordering only.");
   if(role==="Customer"&&
    !customerAccountIds(actor,directorySnap.data()).includes(draft.accountId))
    throw new OrderIntakeError(403,"This location is not assigned to your customer account.");
