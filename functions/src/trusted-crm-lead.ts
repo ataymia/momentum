@@ -107,9 +107,12 @@ export async function commitTrustedCrmLead(
     const isAdmin=role==="Administrator";
     const own=ownerUid===actorUid;
     const managedOwner=manages(actor,actorUid,oldOwner);
-    if(!isAdmin&&role==="Sales Manager"&&!own&&!managedOwner)
+    const selfClaim=role==="Sales Representative"&&intent.action==="Transfer"&&
+      intent.expectedOwnerId===""&&intent.targetUid===actorUid;
+    const claimable=selfClaim&&!ownerUid&&["Prospect","Qualified","Sampled"].includes(txt(account.stage));
+    if(!isAdmin&&role==="Sales Manager"&&ownerUid&&!own&&!managedOwner)
       throw new TrustedCrmLeadError(403,"This account is outside your management scope.");
-    if(role==="Sales Representative"&&!own)
+    if(role==="Sales Representative"&&!own&&!claimable)
       throw new TrustedCrmLeadError(403,"Only the assigned representative may update this lead.");
     const history=items(historySnap.data());
     const activities=items(activitiesSnap.data());
@@ -138,7 +141,7 @@ export async function commitTrustedCrmLead(
         (intent.expectedStage==="Sampled"&&intent.nextStage==="Qualified"&&role!=="Sales Representative");
       if(!allowed)throw new TrustedCrmLeadError(409,"The requested stage transition is not allowed.");
     }else{
-      if(role==="Sales Representative")
+      if(role==="Sales Representative"&&!claimable)
         throw new TrustedCrmLeadError(403,"Only authorized management may reassign accounts.");
       if(ownerUid!==intent.expectedOwnerId)
         throw new TrustedCrmLeadError(409,"Account responsibility changed. Refresh first.");
@@ -148,7 +151,7 @@ export async function commitTrustedCrmLead(
         txt(target?.role)!=="Sales Representative"||
         txt(target?.team)!=="Sales")
         throw new TrustedCrmLeadError(403,"Select an active sales representative.");
-      if(!isAdmin&&!manages(actor,actorUid,target))
+      if(!isAdmin&&!claimable&&!manages(actor,actorUid,target))
         throw new TrustedCrmLeadError(403,"Manager cannot assign a representative outside their direct team.");
     }
     const at=new Date().toISOString();
@@ -159,7 +162,7 @@ export async function commitTrustedCrmLead(
           "Confirm sample feedback and purchasing decision":"Confirm buyer needs and next visit"}:
       {...account,ownerId:intent.targetUid,accountManagerId:intent.targetUid,
         responsibilityStartedAt:at,
-        lastActivity:"Sales responsibility assigned",
+        lastActivity:claimable?"Unassigned lead claimed":"Sales responsibility assigned",
         // Assignment is not legal territory verification or a new sales credit.
         nextAction:"Confirm assigned representative handoff and territory review"};
     const nextAccounts={items:oldAccounts.map(row=>row.id===intent.accountId?updated:row)};
