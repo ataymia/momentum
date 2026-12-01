@@ -1,27 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {GOLDEN_EAGLE_SKUS} from "../lib/product-catalog";
+import {inventoryProductSkus,activeProductSkus} from "../lib/product-catalog";
 import {validateCustomerOrderDraft} from "../lib/customer-order-request-draft";
 
 test("R33 source-owned order intake accepts all and only approved catalog product identities",()=>{
  const server=readFileSync("functions/src/trusted-order-intake.ts","utf8");
  const serverCatalog=server.slice(server.indexOf("const catalog=["),server.indexOf("] as const;"));
- for(const sku of GOLDEN_EAGLE_SKUS.filter(x=>x.active&&!x.testOnly)){
+ for(const sku of inventoryProductSkus.filter(x=>x.active&&!x.testOnly)){
   assert(serverCatalog.includes('skuId:"'+sku.id+'"'),sku.id);
   assert(serverCatalog.includes('description:"'+sku.description+'"'),sku.description);
   assert(serverCatalog.includes('casePack:'+sku.casePack),String(sku.casePack));
  }
- const publicIds=GOLDEN_EAGLE_SKUS.filter(x=>x.active&&!x.testOnly).map(x=>x.id);
- const entries=[...serverCatalog.matchAll(/\{skuId:"([^"]+)"[^\n]*\}/g)];
- const internalIds=entries.filter(match=>match[0].includes("internalOnly:true")).map(match=>match[1]);
- const ids=entries.map(match=>match[1]);
- assert.deepEqual(ids.filter(id=>!internalIds.includes(id)).sort(),publicIds.sort(),
-  "Server must not silently introduce an unverified public sellable SKU");
- assert.deepEqual(internalIds.sort(),["drink-1-24","drink-2-24"],
-  "Internal order-test products must be explicitly identified and limited");
- assert.match(server,/role!=="Administrator"&&draft\.lines\.some\(/,
-  "Only administrators can submit internal test products");
+ const ids=[...serverCatalog.matchAll(/skuId:"([^"]+)"/g)].map(match=>match[1]);
+ assert.deepEqual(ids.sort(),inventoryProductSkus.filter(x=>x.active&&!x.testOnly)
+  .map(x=>x.id).sort(),"Server must accept exactly the approved operational SKUs");
+ assert.doesNotMatch(serverCatalog,/internalOnly/);
+ assert.doesNotMatch(server,/internal administrator ordering only/);
+ for(const id of ["drink-1-24","drink-2-24"]){
+  assert(activeProductSkus(false).some(s=>s.id===id&&!s.testOnly),id);
+  assert.equal(validateCustomerOrderDraft("location-a",["location-a"],[{skuId:id,cases:"1"}],"").ok,true);
+ }
 });
 
 test("R33 authenticated only, readback-safe and no financial or inventory mutation",()=>{
