@@ -125,7 +125,6 @@ function AccountsDirectory({leadMode=false}:{leadMode?:boolean}){
   const [followupBucket,setFollowupBucket]=useState<"all"|"overdue"|"today"|"upcoming"|"unscheduled">("all");
   const names=useMemo(()=>new Map(data.users.map(u=>[u.id,u.name])),[data.users]);
   const records=useMemo(()=>sortAccountsDirectory(assigned
-    .filter(a=>!leadMode||["Prospect","Qualified","Sampled"].includes(a.stage))
     .filter(a=>repFilter==="all"||a.ownerId===repFilter)
     .filter(a=>stageFilter==="all"||a.stage===stageFilter)
     .filter(a=>(!fromDate||a.nextActionDate>=fromDate)&&(!throughDate||a.nextActionDate<=throughDate))
