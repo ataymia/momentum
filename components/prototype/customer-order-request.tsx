@@ -2,7 +2,7 @@
 import {useRef,useState,type FormEvent} from "react";
 import {currentFirebaseSession} from "../../lib/firebase-auth-rest";
 import {firebaseFunctionUrl} from "../../lib/firebase-functions";
-import {GOLDEN_EAGLE_SKUS} from "../../lib/product-catalog";
+import {inventoryProductSkus} from "../../lib/product-catalog";
 import {MyConnectedOrderIntakes} from "../commerce/my-connected-order-intakes";
 import {
  validateCustomerOrderDraft,type CustomerRequestLine,
@@ -11,7 +11,7 @@ import type {CustomerFinanceSnapshot} from "../../functions/src/customer-commerc
 
 type Account=CustomerFinanceSnapshot["accounts"][number];
 type DraftLine=CustomerRequestLine&{key:number};
-const catalog=GOLDEN_EAGLE_SKUS.filter(product=>product.active&&!product.testOnly);
+const catalog=inventoryProductSkus.filter(product=>product.active&&!product.testOnly);
 
 export function CustomerOrderRequest({accounts,onSubmitted}:{accounts:Account[];onSubmitted?:()=>void}){
  const [accountId,setAccountId]=useState(accounts[0]?.id??"");
