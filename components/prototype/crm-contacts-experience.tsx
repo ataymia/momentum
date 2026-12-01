@@ -24,17 +24,18 @@ function useContactWritePermission(){
 }
 
 export function CrmContactsDirectory(){
-  const {scope}=useWorkspace(),{crm}=useCrm(),canWrite=useContactWritePermission();
-  const allowedLocations=useMemo(()=>new Set(scope.accounts.map(a=>a.id)),[scope.accounts]);
-  const allowedCustomers=useMemo(()=>new Set(scope.accounts.map(a=>a.customerId).filter((id):id is string=>Boolean(id))),[scope.accounts]);
-  const businessNames=useMemo(()=>new Map(scope.accounts.map(a=>[a.id,a.name])),[scope.accounts]);
+  const {scope,currentUser}=useWorkspace(),{crm}=useCrm(),canWrite=useContactWritePermission();
+  const assigned=useMemo(()=>scope.accounts.filter(a=>!["Administrator","Sales Manager","Sales Representative"].includes(currentUser?.role??"")||Boolean(a.ownerId)),[scope.accounts,currentUser?.role]);
+  const allowedLocations=useMemo(()=>new Set(assigned.map(a=>a.id)),[assigned]);
+  const allowedCustomers=useMemo(()=>new Set(assigned.map(a=>a.customerId).filter((id):id is string=>Boolean(id))),[assigned]);
+  const businessNames=useMemo(()=>new Map(assigned.map(a=>[a.id,a.name])),[assigned]);
   const [query,setQuery]=useState(""),[decisionRole,setDecisionRole]=useState("all"),[active,setActive]=useState("true");
   const [sort,setSort]=useState<ContactSort>("name"),[ascending,setAscending]=useState(true);
   const contacts=useMemo(()=>visibleCrmContacts(crm.contacts,allowedLocations,allowedCustomers,businessNames,{query,active,decisionRole,sort,ascending}),[crm.contacts,allowedLocations,allowedCustomers,businessNames,query,active,decisionRole,sort,ascending]);
   const heading=(field:ContactSort,label:string)=><th aria-sort={sort===field?(ascending?"ascending":"descending"):"none"}><button type="button" aria-label={"Sort contacts by "+label} onClick={()=>{if(sort===field)setAscending(value=>!value);else{setSort(field);setAscending(true);}}}>{label} <ArrowUpDown size={13}/></button></th>;
   const exportRows=contacts.map(c=>({contact:c.name,business:businessNames.get(c.locationId??"")??"Customer-wide",role:c.role,email:c.email??"",phone:c.phone??"",decisionRole:c.decisionRole,active:c.active?"Active":"Inactive"}));
   return <main className="prototype-workspace"><header className="prototype-heading"><h1>Contacts</h1><p>Independent contact records associated with authorized businesses and customer locations.</p>
-    {canWrite&&<button type="button" onClick={()=>navigateToRoute("/crm/contacts/new")}>New contact</button>}</header>
+    {canWrite&&<button type="button" onClick={()=>navigateToRoute("/crm/contacts/new")}>New contact</button>}{["Administrator","Sales Manager","Sales Representative"].includes(currentUser?.role??"")&&go("/crm/unclaimed","Browse unclaimed CRM")}</header>
     <section className="prototype-panel" aria-label="CRM contacts">
       <div className="prototype-controls">
         <label>Find contacts <input aria-label="Search CRM contacts" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Name, role, company or email"/></label>
