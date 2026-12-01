@@ -12,9 +12,16 @@ test("R33 source-owned order intake accepts all and only approved catalog produc
   assert(serverCatalog.includes('description:"'+sku.description+'"'),sku.description);
   assert(serverCatalog.includes('casePack:'+sku.casePack),String(sku.casePack));
  }
- const ids=[...serverCatalog.matchAll(/skuId:"([^"]+)"/g)].map(match=>match[1]);
- assert.deepEqual(ids.sort(),GOLDEN_EAGLE_SKUS.filter(x=>x.active&&!x.testOnly)
-  .map(x=>x.id).sort(),"Server must not silently introduce an unverified sellable SKU");
+ const publicIds=GOLDEN_EAGLE_SKUS.filter(x=>x.active&&!x.testOnly).map(x=>x.id);
+ const entries=[...serverCatalog.matchAll(/\{skuId:"([^"]+)"[^\n]*\}/g)];
+ const internalIds=entries.filter(match=>match[0].includes("internalOnly:true")).map(match=>match[1]);
+ const ids=entries.map(match=>match[1]);
+ assert.deepEqual(ids.filter(id=>!internalIds.includes(id)).sort(),publicIds.sort(),
+  "Server must not silently introduce an unverified public sellable SKU");
+ assert.deepEqual(internalIds.sort(),["drink-1-24","drink-2-24"],
+  "Internal order-test products must be explicitly identified and limited");
+ assert.match(server,/role!=="Administrator"&&draft\.lines\.some\(/,
+  "Only administrators can submit internal test products");
 });
 
 test("R33 authenticated only, readback-safe and no financial or inventory mutation",()=>{
