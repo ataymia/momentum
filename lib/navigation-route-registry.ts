@@ -43,6 +43,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     { label: "Leads", path: "/crm/leads", permission: "accounts", state: "prototype" },
     { label: "Contacts", path: "/crm/contacts", permission: "accounts", state: "prototype" },
     { label: "Accounts / Customers", path: "/sales/customers", permission: "accounts", state: "prototype" },
+    { label: "Unclaimed CRM", path: "/crm/unclaimed", permission: "accounts", state: "prototype" },
     { label: "Quick Visits", path: "/crm/quick-visit", permission: "quickVisit", state: "prototype" },
     { label: "Account Setup", path: "/crm/account-setup", permission: "accountSetup", state: "prototype" },
     { label: "Account Health", path: "/crm/account-health", permission: "accountHealth", state: "prototype" },
@@ -309,6 +310,7 @@ export function canVisitRoute(user: WorkspaceUser | null, path: string): boolean
   }
   if(clean==="/inventory/locations"||clean.startsWith("/inventory/locations/"))
     return ["Administrator","Operations","Warehouse"].includes(user.role);
+  if(clean==="/crm/unclaimed")return ["Administrator","Sales Manager","Sales Representative"].includes(user.role);
   if(clean==="/crm/self-delivery")return user.role==="Sales Representative"||user.role==="Administrator";
   // Copying a URL must not bypass employee confidentiality when a module is hidden in navigation.
   // Until verified employee-specific payroll is integrated, these paths remain Administrator-only.
