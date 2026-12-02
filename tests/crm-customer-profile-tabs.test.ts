@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {canAccessCommentThread,validCommentText} from "../functions/src/crm-comment-policy";
 import {readFileSync} from "node:fs";
 import {recordRouteMatch} from "../lib/navigation-route-contract";
 import {canVisitRoute} from "../lib/navigation-route-registry";
@@ -78,4 +79,33 @@ test("R23/R76 customer history keeps sortable records usable on narrow screens",
  assert.match(source,/prototype-table-scroll"><table className="prototype-table"><thead><tr>\{locationHeader\("location","Location"\)/);
  assert.match(source,/transactionHeader\("payment","Order payment label"\)/);
  assert.match(source,/Recorded on the order, not processor-verified/);
+});
+
+test("account comments permit only active assigned sales, direct managers and admin",()=>{
+ const active=(role:string)=>({role,accountState:"Active"});
+ const owner={...active("Sales Representative"),managerId:"mgr",team:"Sales"};
+ assert.equal(canAccessCommentThread("rep",active("Sales Representative"),"rep"),true);
+ assert.equal(canAccessCommentThread("rep",active("Sales Representative"),"other"),false);
+ assert.equal(canAccessCommentThread("mgr",active("Sales Manager"),"rep",owner),true);
+ assert.equal(canAccessCommentThread("mgr",active("Sales Manager"),"rep",{...owner,managerId:"other"}),false);
+ assert.equal(canAccessCommentThread("mgr",active("Sales Manager"),"rep",{...owner,accountState:"Suspended"}),false);
+ assert.equal(canAccessCommentThread("admin",active("Administrator"),""),true);
+ for(const role of ["Customer","Operations","Delivery Driver","Marketing","Warehouse"])
+  assert.equal(canAccessCommentThread("rep",active(role),"rep"),false);
+ assert.equal(canAccessCommentThread("rep",{role:"Sales Representative",accountState:"Suspended"},"rep"),false);
+ assert.equal(validCommentText("   "),false);
+ assert.equal(validCommentText("visit\nfollow up"),true);
+ assert.equal(validCommentText("a".repeat(4001)),false);
+});
+test("comments tab connects authenticated append-only server history and composer",()=>{
+ assert.match(hub(),/tab==="comments"&&<CrmCustomerComments/);
+ const ui=readFileSync("components/prototype/crm-customer-comments.tsx","utf8");
+ const server=readFileSync("functions/src/crm-account-comments.ts","utf8");
+ const entry=readFileSync("functions/src/index.ts","utf8");
+ assert.match(ui,/Post comment/);
+ assert.match(ui,/addAccountComment\(session,account.id,text,retry.current.id\)/);
+ assert.match(server,/canAccessCommentThread\(uid,actor,ownerId,owner\)/);
+ assert.match(server,/tx.create\(ref,comment\)/);
+ assert.match(server,/prior.exists/);
+ assert.match(entry,/export const crmAccountComments=onRequest/);
 });

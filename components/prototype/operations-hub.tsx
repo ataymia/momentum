@@ -29,6 +29,7 @@ import {CrmAccountSetup} from "./crm-account-setup";
 import {CrmAccountMap} from "./crm-account-map";
 import {CrmQuickVisit} from "./crm-quick-visit";
 import {CrmCommissionOnlyReview} from "./crm-commission-only-review";
+import {CrmCustomerComments} from "./crm-customer-comments";
 import {CrmCustomerActivity,CrmCustomerDocuments,CrmCustomerRepresentatives} from "./crm-customer-record-sections";
 import { AdminEmployeeProfiles } from "../hcm/admin-employee-profiles";
 import { EmployeeDirectory } from "../hcm/employee-directory";
@@ -458,8 +459,7 @@ function CustomerRecord({id,section}:{id:string;section:string}){
       <div className="prototype-tiles"><div><small>Accessible locations</small><strong>{locations.length}</strong></div><div><small>Sales orders on record</small><strong>{orders.length}</strong></div></div>
       <h3>Recent activity</h3>{activities.slice(0,8).map(a=><p className="prototype-activity" key={a.id}><strong>{a.title}</strong><span>{a.at.slice(0,10)} • {a.detail}</span></p>)}
       {activities.length===0&&<Empty>No recorded activity.</Empty>}</section></div>}
-    {tab==="comments"&&<section className="prototype-panel"><h2>Comments and notes</h2><p className="prototype-note">Existing account notes are displayed below. A dedicated audited internal comment thread requires its own write permissions.</p>
-      {locations.map(a=><div key={a.id} className="prototype-activity"><strong>{a.locationName??a.name}</strong><span>{a.notes||"No recorded notes"}</span></div>)}</section>}
+    {tab==="comments"&&<CrmCustomerComments account={loc}/> }
     {tab==="transactions"&&<section className="prototype-panel"><h2>Orders & billing transactions</h2><p className="prototype-note">Sales orders, invoiced amounts and settled payment evidence are distinct records. An order is not a paid invoice. Historical entries appear only when linked to an authorized location and a valid source.</p>
       <div className="prototype-controls">
         <label>Search orders <input type="search" aria-label="Search customer transactions" value={transactionSearch} onChange={e=>setTransactionSearch(e.target.value)}/></label>

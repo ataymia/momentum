@@ -27,6 +27,7 @@ import {createTrustedCrmAccount,TrustedAccountCreationError} from "./trusted-acc
 import {updateTrustedCustomerContacts,CustomerContactUpdateError} from "./trusted-customer-contact";
 import {commitTrustedCrmLead,TrustedCrmLeadError} from "./trusted-crm-lead";
 import {saveTrustedCrmContact,TrustedCrmContactError} from "./trusted-crm-contact";
+import {accountComments,CrmCommentError} from "./crm-account-comments";
 import {saveTrustedCrmDeal,TrustedCrmDealError} from "./trusted-crm-deal";
 import {submitTrustedOrderIntake,getTrustedOrderIntake,pageTrustedOrderIntakes,listOwnTrustedOrderIntakes,OrderIntakeError} from "./trusted-order-intake";
 import {decideTrustedOrderIntake} from "./trusted-order-intake-review";
@@ -2383,3 +2384,22 @@ export {salesCRMClockStatus} from "./sales-inactivity";
 
 // B workstream: verified employee meeting service. Deployment requires owner approval.
 export {staffMeetingsApi} from "./staff-meetings";
+
+
+/** Authenticated, account-scoped internal comment history. No direct client Firestore writes. */
+export const crmAccountComments=onRequest({cors:true,region:"us-central1"},async(request,response)=>{
+ response.set("Cache-Control","no-store");
+ if(request.method!=="POST"){json(response,405,{ok:false,message:"POST required."});return;}
+ const header=request.headers.authorization??"";
+ const token=header.startsWith("Bearer ")?header.slice(7).trim():"";
+ if(!token){json(response,401,{ok:false,message:"Sign in first."});return;}
+ let actor="";
+ try{actor=(await getAuth().verifyIdToken(token,true)).uid;}
+ catch{json(response,401,{ok:false,message:"Session expired."});return;}
+ try{json(response,200,{ok:true,...await accountComments(actor,request.body)});}
+ catch(error){
+  if(error instanceof CrmCommentError){json(response,error.status,{ok:false,message:error.message});return;}
+  console.error("crmAccountComments failed",error);
+  json(response,503,{ok:false,message:"Comment request unconfirmed. Retry with the same draft."});
+ }
+});
