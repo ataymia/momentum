@@ -1,4 +1,4 @@
-/* eslint-disable max-len, comma-spacing, key-spacing, indent, object-curly-spacing, curly, brace-style, keyword-spacing, arrow-parens, space-before-blocks */
+/* eslint-disable max-len, comma-spacing, key-spacing, indent, object-curly-spacing, curly, brace-style, keyword-spacing, arrow-parens, space-before-blocks, require-jsdoc, valid-jsdoc */
 type Access={role?:unknown;accountState?:unknown;managerId?:unknown;team?:unknown};
 export function canAccessCommentThread(uid:string,actor:Access|undefined,ownerId:string,owner?:Access):boolean{
  if(!uid||actor?.accountState!=="Active")return false;

@@ -1,4 +1,4 @@
-/* eslint-disable max-len, comma-spacing, key-spacing, indent, object-curly-spacing, curly, brace-style, keyword-spacing, arrow-parens, space-before-blocks, one-var */
+/* eslint-disable max-len, comma-spacing, key-spacing, indent, object-curly-spacing, curly, brace-style, keyword-spacing, arrow-parens, space-before-blocks, one-var, require-jsdoc, valid-jsdoc */
 import {getFirestore} from "firebase-admin/firestore";
 import {canAccessCommentThread,validCommentText} from "./crm-comment-policy";
 type Row=Record<string,unknown>;

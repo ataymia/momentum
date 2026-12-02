@@ -124,6 +124,7 @@ jobs:
       - run: npm --prefix functions run build
       - run: npx --yes firebase-tools@15.30.1 emulators:exec --only firestore --project momentum-rules-test "node --test functions/test/trusted-account-creation-emulator.test.cjs"
       - run: npx --yes firebase-tools@15.30.1 emulators:exec --only firestore --project momentum-rules-test "node --test functions/test/trusted-crm-lead-emulator.test.cjs"
+      - run: npx --yes firebase-tools@15.30.1 emulators:exec --only firestore --project momentum-rules-test "node --test functions/test/crm-account-comments-emulator.test.cjs"
       - run: npm run build
   deploy:
     needs: [plan, validate]
