@@ -3,6 +3,7 @@
 import {useMemo,useRef,useState} from "react";
 import type {FormEvent} from "react";
 import {canClaimUnassignedProspect} from "../../lib/access";
+import {navigateToRoute} from "../../lib/navigation-store";
 import {employeePhysicalVisits,employeeVisitLabel} from "../../lib/employee-admin";
 import {GOLDEN_EAGLE_SKUS} from "../../lib/product-catalog";
 import {matchQuickVisitAccount,quickVisitBusinessLabel,quickVisitLocationId,quickVisitSuggestions} from "../../lib/quick-visit";
@@ -174,7 +175,7 @@ export function CrmQuickVisit(){
         </fieldset>
         <p className="prototype-note">Samples are field logs only and do not deduct warehouse inventory. Do not log calls, route plans or virtual meetings as physical visits. No external messages are sent.</p>
         {feedback&&<p role="status">{feedback}</p>}
-        {canWrite&&<div className="prototype-controls"><button type="submit" disabled={!physical||saving}>{saving?"Saving to CRM…":"Save field visit"}</button>{matched&&canClaimUnassignedProspect(currentUser,matched)&&<button type="button" onClick={()=>{if(claimUnassignedProspect(matched.id))setFeedback("Unassigned prospect claimed in local demo. Original visit and account IDs retained.");else setFeedback("Prospect claim rejected.");}}>Claim unassigned prospect</button>}</div>}
+        {canWrite&&<div className="prototype-controls"><button type="submit" disabled={!physical||saving}>{saving?"Saving to CRM…":"Save field visit"}</button>{matched&&canClaimUnassignedProspect(currentUser,matched)&&<button type="button" onClick={()=>{if(!localDemo){navigateToRoute("/crm/unclaimed");return;}if(claimUnassignedProspect(matched.id))setFeedback("Unassigned prospect claimed in local demo. Original visit and account IDs retained.");else setFeedback("Prospect claim rejected.");}}>{localDemo?"Claim unassigned account":"Review and claim account"}</button>}</div>}
       </form>
     </section>
     <section className="prototype-panel"><h2>My recorded physical visits</h2>
