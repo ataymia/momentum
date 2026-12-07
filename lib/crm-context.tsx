@@ -156,7 +156,8 @@ export function CrmProvider({ children }: { children: ReactNode }) {
   const addInteraction = (input: NewInteraction) => {
     if (!runtime.isDemo || momentumStorage.mode() !== "local") return "";
     const quickVisit = isQuickVisitLocationId(input.locationId) && ["Visit", "Sample"].includes(input.type) && Boolean(input.quickVisitBusinessName?.trim());
-    if (!salesRole || !currentUser || (!locationInScope(input.locationId) && !quickVisit) || !interactionTypes.has(input.type) || !input.summary.trim()) return "";
+    const crossAccountVisit = data.accounts.some(account => account.id === input.locationId) && Boolean(input.quickVisitBusinessName?.trim()) && ((input.type === "Visit" && input.physicalVisit === true) || input.type === "Sample");
+    if (!salesRole || !currentUser || (!locationInScope(input.locationId) && !quickVisit && !crossAccountVisit) || !interactionTypes.has(input.type) || !input.summary.trim()) return "";
     if (input.contactId && (!locationInScope(input.locationId) || !contactMatchesLocation(state, input.contactId, input.locationId, data))) return "";
     if (input.sampleUnit && (input.type !== "Sample" || !["can", "case"].includes(input.sampleUnit))) return "";
     if (input.nextActionDate && !validDateKey(input.nextActionDate)) return "";
