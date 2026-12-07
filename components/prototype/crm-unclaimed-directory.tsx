@@ -61,7 +61,7 @@ export function CrmUnclaimedDirectory(){
           if(sort==="last")return h?.last??"";
           if(sort==="location")return item.location;
           if(sort==="contacts")return (contacts.get(item.id)??[]).join(" ");
-          if(sort==="stage")return h&&leadStage(item)?"Historical customer":item.stage;
+          if(sort==="stage")return (h||item.lifetimeCases>0)&&leadStage(item)?"Historical customer":item.stage;
           return item.name;
         };
         const x=value(a),y=value(b),cmp=typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y),undefined,{numeric:true});
@@ -86,14 +86,14 @@ export function CrmUnclaimedDirectory(){
           reason:"Representative claimed unassigned CRM record",
         },requestId);
         if(!receipt.readbackVerified)throw new Error("Claim receipt returned, but ownership is not yet verified. Refresh before trying again.");
-        const refreshed=await momentumStorage.refreshKeys(["momentum-demo-workspace-v5","momentum-crm-v1"]);
+        const refreshed=await momentumStorage.refreshKeys(["momentum-demo-workspace-v5","momentum-crm-v1","momentum-commercial-controls-v1"]);
         if(!refreshed.ok)throw new Error("Claim saved and verified, but this workspace has not synchronized. Refresh before trying again.");
       }
       requests.current.delete(account.id);
       setNotice(account.name+" is now assigned to you. Open it in your regular CRM directory.");
     }catch(error){
       setNotice(error instanceof Error?error.message:"Claim not confirmed. Refresh the CRM before retrying.");
-      if(!isDemo)await momentumStorage.refreshKeys(["momentum-demo-workspace-v5","momentum-crm-v1"]).catch(()=>undefined);
+      if(!isDemo)await momentumStorage.refreshKeys(["momentum-demo-workspace-v5","momentum-crm-v1","momentum-commercial-controls-v1"]).catch(()=>undefined);
     }finally{setBusy("");}
   };
   return <main className="prototype-workspace">
@@ -113,7 +113,7 @@ export function CrmUnclaimedDirectory(){
           <td>{[a.streetAddress,a.location,a.postalCode].filter(Boolean).join(" · ")}</td>
           <td>{(contacts.get(a.id)??[]).join("; ")||"Not recorded"}</td>
           <td>{(summaries.has(a.id)||a.lifetimeCases>0)&&leadStage(a)?"Historical customer":a.stage}</td><td>{summaries.get(a.id)?.count??0}</td><td>{summaries.get(a.id)?.cases??0}</td><td>{summaries.get(a.id)?.last.slice(0,10)||"—"}</td>
-          <td>{canClaimUnassignedProspect(currentUser,a)?<button type="button" disabled={Boolean(busy)} onClick={()=>void claim(a)}>{busy===a.id?"Claiming…":"Claim for myself"}</button>:<button type="button" onClick={()=>navigateToRoute((leadStage(a)?"/crm/leads/":"/sales/customers/")+encodeURIComponent(a.id))}>Review record</button>}</td>
+          <td>{canClaimUnassignedProspect(currentUser,a)?<button type="button" disabled={Boolean(busy)} onClick={()=>void claim(a)}>{busy===a.id?"Claiming…":"Claim for myself"}</button>:<button type="button" onClick={()=>navigateToRoute("/sales/customers/"+encodeURIComponent(a.id))}>Review record</button>}</td>
         </tr>)}</tbody></table></div>
       {!records.length&&<p className="prototype-empty">No unclaimed records match this view.</p>}
       <div className="prototype-controls"><button type="button" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Previous</button><span>Page {currentPage} of {totalPages}</span><button type="button" disabled={currentPage>=totalPages} onClick={()=>setPage(currentPage+1)}>Next</button></div>
