@@ -27,7 +27,7 @@ function loadMaps():Promise<MapsApi>{
   const w=window as MapsWindow;
   if(w.google?.maps?.Map)return Promise.resolve(w.google.maps);
   if(!key)return Promise.reject(new Error("Google Maps browser key is not configured."));
-  if(!loading)loading=new Promise((resolve,reject)=>{
+  if(!loading)loading=new Promise<MapsApi>((resolve,reject)=>{
     const script=document.createElement("script");
     const timeout=window.setTimeout(()=>reject(new Error("Google Maps did not load.")),15000);
     w.momentumMapsReady=()=>{window.clearTimeout(timeout);const maps=w.google?.maps;if(maps?.Map)resolve(maps);else reject(new Error("Google Maps initialization failed."));};
