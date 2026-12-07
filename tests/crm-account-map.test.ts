@@ -26,11 +26,18 @@ test("Account Map route is independent, role-scoped, deep-linked, and provider n
  const territory=hub.slice(hub.indexOf("function TerritoryMapPreview"),hub.indexOf("export function PrototypeOperationsHub"));
  assert.match(territory,/<CrmAccountMap\/>/);
  assert.match(territory,/<TerritoryPanel\/>/);
- assert.match(page,/scope\.accounts\.filter/);
+ assert.match(page,/allSales\?data\.accounts:scope\.accounts/);
+ assert.match(page,/profileIds\.has\(account\.id\)/);
  assert.match(page,/currentUser\.role==="Customer"/);
  assert.match(page,/projectAccounts\(rows\)/);
  assert.match(page,/navigateToRoute\("\/sales\/customers\/"\+encodeURIComponent\(account\.id\)\)/);
- assert.match(page,/Only stored coordinates are plotted/);
+ assert.match(page,/Only saved coordinates appear below/);
+ assert.match(page,/My accounts/);
+ assert.match(page,/Unclaimed accounts/);
+ const googleMap=readFileSync("components/prototype/google-crm-map.tsx","utf8");
+ assert.match(googleMap,/NEXT_PUBLIC_GOOGLE_MAPS_API_KEY/);
+ assert.match(googleMap,/SymbolPath\.CIRCLE/);
+ assert.match(googleMap,/pending\.slice\(0,25\)/);
  assert.doesNotMatch(page,/navigator\.geolocation|getCurrentPosition\(|https?:\/\//);
 });
 
