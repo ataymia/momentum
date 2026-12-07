@@ -36,7 +36,9 @@ export async function changeConnectedCrmLead(
     const snapshot=await getFirestoreSnapshot<{
       items?:Array<{id:string;stage:string;ownerId:string}>;
     }>("domains/workspace/fields/accounts");
-    const account=snapshot.data?.items?.find(row=>row.id===intent.accountId);
+    const base=snapshot.data?.items?.find(row=>row.id===intent.accountId);
+    const commercial=await getFirestoreSnapshot<{data?:{accountPatches?:Record<string,{stage?:string;ownerId?:string}>}}>("domains/commercial/fields/_root");
+    const account=base?{...base,...commercial.data?.data?.accountPatches?.[intent.accountId]}:undefined;
     readbackVerified=Boolean(snapshot.exists&&account&&(
       intent.action==="Qualify"?account.stage===intent.nextStage:
       account.ownerId===intent.targetUid
