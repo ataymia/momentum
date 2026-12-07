@@ -65,15 +65,17 @@ test("authenticated CRM field visit transaction, replay and unauthorized denials
     "Same idempotent request must not create duplicate visits or sample records");
   await assert.rejects(()=>commitTrustedCrmFieldVisit(rep,{...visit,summary:"Edited later"},reqKey),
     error=>error instanceof TrustedCrmVisitError&&error.status===409);
-  await assert.rejects(()=>commitTrustedCrmFieldVisit(rep,{...visit,accountId:accountB},
-    "foreign"+reqKey),error=>error instanceof TrustedCrmVisitError&&error.status===403);
+  const beforeAccounts=(await refs[2].get()).data();
+  const crossVisit=await commitTrustedCrmFieldVisit(rep,{...visit,accountId:accountB},"foreign"+reqKey);
+  assert((await refs[3].get()).data().items.some(item=>item.id===crossVisit.visitId&&item.locationId===accountB&&item.userId===rep));
+  assert.deepEqual((await refs[2].get()).data(),beforeAccounts,"A cross-owner visit must never transfer account ownership");
   await assert.rejects(()=>commitTrustedCrmFieldVisit(rep,{...visit,accountId:"not-found"},
     "missing"+reqKey),error=>error instanceof TrustedCrmVisitError&&error.status===404);
-  assert.equal((await refs[3].get()).data()?.items.length,2,
-    "Foreign or nonexistent accounts must never mutate CRM");
+  assert.equal((await refs[3].get()).data()?.items.length,4,
+    "Nonexistent accounts must never mutate CRM");
   await refs[0].update({accountState:"Suspended"});
   await assert.rejects(()=>commitTrustedCrmFieldVisit(rep,visit,"suspended"+reqKey),
     error=>error instanceof TrustedCrmVisitError&&error.status===403);
-  assert.equal((await refs[3].get()).data()?.items.length,2,
+  assert.equal((await refs[3].get()).data()?.items.length,4,
     "Suspended employees must not write CRM");
 });
