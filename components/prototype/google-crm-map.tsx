@@ -42,7 +42,8 @@ export type AccountMapPin={account:Account;score?:number;customer:boolean};
 export function GoogleCrmMap({pins,onSelect}:{pins:AccountMapPin[];onSelect:(id:string)=>void}){
   const el=useRef<HTMLDivElement>(null),mapRef=useRef<MapInstance|null>(null),markers=useRef<Marker[]>([]);
   const [maps,setMaps]=useState<MapsApi|null>(null),[error,setError]=useState(""),[revision,setRevision]=useState(0),[busy,setBusy]=useState(false),[result,setResult]=useState("");
-  const attempted=useRef(new Set<string>()),cancelled=useRef(false);
+  const [attempted,setAttempted]=useState<Set<string>>(()=>new Set());
+  const cancelled=useRef(false);
   useEffect(()=>{
     cancelled.current=false;
     if(!key)return;
@@ -69,7 +70,7 @@ export function GoogleCrmMap({pins,onSelect}:{pins:AccountMapPin[];onSelect:(id:
     if(count){mapRef.current.fitBounds(bounds);if(count===1)mapRef.current.setZoom(15);}
     return()=>{markers.current.forEach(m=>m.setMap(null));markers.current=[];};
   },[maps,pins,onSelect,revision]);
-  const pending=pins.filter(({account:a})=>!savedPoint(a)&&!sessionCoordinates.has(addressKey(a))&&addressFor(a)&&!attempted.current.has(addressKey(a)));
+  const pending=pins.filter(({account:a})=>!savedPoint(a)&&!sessionCoordinates.has(addressKey(a))&&addressFor(a)&&!attempted.has(addressKey(a)));
   const geocode=async()=>{
     if(!maps||busy)return;
     setBusy(true);setResult("");
@@ -89,7 +90,7 @@ export function GoogleCrmMap({pins,onSelect}:{pins:AccountMapPin[];onSelect:(id:
         });
         if(cancelled.current)break;
         if(outcome.status==="OVER_QUERY_LIMIT"||outcome.status==="REQUEST_DENIED"||outcome.status==="TIMEOUT"){setResult("Geocoding stopped: "+outcome.status+". Check Google configuration or retry later.");break;}
-        attempted.current.add(id);
+        setAttempted(previous=>new Set([...previous,id]));
         if(outcome.point){sessionCoordinates.set(id,outcome.point);mapped++;}else failed++;
         setRevision(v=>v+1);
       }
@@ -102,7 +103,7 @@ export function GoogleCrmMap({pins,onSelect}:{pins:AccountMapPin[];onSelect:(id:
   return <section aria-label="Google Maps account locations">
     {error&&<p role="alert">{error}</p>}
     <div ref={el} style={{height:460,width:"100%",borderRadius:12,background:"#e2e8f0"}} aria-label="Interactive street map"/>
-    <div className="prototype-controls"><span>{located} of {pins.length} locations mapped</span><button type="button" disabled={!maps||busy||!pending.length} onClick={()=>void geocode()}>{busy?"Locating businesses…":"Locate next "+Math.min(25,pending.length)+" addresses"}</button><button type="button" disabled={busy} onClick={()=>{attempted.current.clear();setRevision(v=>v+1);}}>Retry unresolved addresses</button></div>
+    <div className="prototype-controls"><span>{located} of {pins.length} locations mapped</span><button type="button" disabled={!maps||busy||!pending.length} onClick={()=>void geocode()}>{busy?"Locating businesses…":"Locate next "+Math.min(25,pending.length)+" addresses"}</button><button type="button" disabled={busy} onClick={()=>{setAttempted(new Set());setRevision(v=>v+1);}}>Retry unresolved addresses</button></div>
     <p className="prototype-note">Address lookup uses Google geocoding in batches of up to 25 and may incur charges. Missing or ambiguous street addresses are not guessed. Newly resolved coordinates are session-only; existing saved coordinates are reused.</p>
     {result&&<p role="status">{result}</p>}
   </section>;
