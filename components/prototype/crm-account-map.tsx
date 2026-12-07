@@ -25,12 +25,13 @@ export function CrmAccountMap(){
   const source=allSales?data.accounts:scope.accounts;
   const ownId=currentUser?.id;
   const profileIds=useMemo(()=>new Set(scope.accounts.map(a=>a.id)),[scope.accounts]);
-  const selectPin=useCallback((id:string)=>setSelected(id),[]);
-  const isCustomer=(a:typeof source[number])=>a.lifetimeCases>0||!["Prospect","Qualified","Sampled"].includes(a.stage);
+  const historicalIds=useMemo(()=>new Set(data.orders.filter(o=>!o.testOnly&&["Delivered","Paid"].includes(o.status)).map(o=>o.accountId)),[data.orders]);
+  const isCustomer=useCallback((a:typeof source[number])=>historicalIds.has(a.id)||a.lifetimeCases>0||!["Prospect","Qualified","Sampled"].includes(a.stage),[historicalIds]);
   const [search,setSearch]=useState("");
   const [stage,setStage]=useState<Stage>("all");
   const [owner,setOwner]=useState("all");
   const [selected,setSelected]=useState<string|null>(null);
+  const selectPin=useCallback((id:string)=>setSelected(id),[]);
   const [sort,setSort]=useState<MapSort>("account");
   const [ascending,setAscending]=useState(true);
   const names=useMemo(()=>new Map(data.users.map(u=>[u.id,u.name])),[data.users]);
@@ -46,7 +47,7 @@ export function CrmAccountMap(){
         return item.name;
       };
       return (ascending?1:-1)*(field(a).localeCompare(field(b),undefined,{numeric:true})||a.id.localeCompare(b.id));
-    }),[source,search,stage,owner,names,sort,ascending,coverage,ownId]);
+    }),[source,search,stage,owner,names,sort,ascending,coverage,ownId,isCustomer]);
   const plot=useMemo(()=>projectAccounts(rows),[rows]);
   const byId=useMemo(()=>new Map(rows.map(a=>[a.id,a])),[rows]);
   const missing=rows.filter(a=>!accountHasCoordinates(a));
@@ -57,7 +58,7 @@ export function CrmAccountMap(){
     for(const v of mapRatings){if(coverage==="mine"&&v.userId!==ownId)continue;const prior=latest.get(v.locationId);if(!prior||v.at>prior.at)latest.set(v.locationId,{score:v.score,at:v.at});}
     return latest;
   },[mapRatings,coverage,ownId]);
-  const pins=useMemo(()=>rows.map(account=>({account,score:scores.get(account.id)?.score,customer:account.lifetimeCases>0||!["Prospect","Qualified","Sampled"].includes(account.stage)})),[rows,scores]);
+  const pins=useMemo(()=>rows.map(account=>({account,score:scores.get(account.id)?.score,customer:isCustomer(account)})),[rows,scores,isCustomer]);
   const provider=googleMapsConfigured();
   const header=(key:MapSort,label:string)=><th aria-sort={sort===key?(ascending?"ascending":"descending"):"none"}><button type="button" aria-label={"Sort map results by "+label}
     onClick={()=>{if(sort===key)setAscending(v=>!v);else{setSort(key);setAscending(true);}}}>{label}</button></th>;
@@ -74,7 +75,7 @@ export function CrmAccountMap(){
         <button type="button" disabled={!rows.length} onClick={()=>downloadCsv("momentum-account-map.csv",rows.map(a=>({account:a.name,city:a.location,postalCode:a.postalCode??"",stage:a.stage,representative:names.get(a.ownerId)??"Unassigned",latitude:a.latitude??"",longitude:a.longitude??""})),fields)}>Export scoped account locations</button>
       </div>
       <div className="prototype-metrics"><div><small>Accessible results</small><strong>{rows.length}</strong></div><div><small>Saved coordinates on record</small><strong>{plot.length}</strong></div><div><small>Without coordinates</small><strong>{missing.length}</strong></div></div>
-      <div className="prototype-controls" aria-label="Score legend">{Array.from({length:10},(_,i)=><span key={i} style={{background:prospectColor(i+1),color:"#111",padding:"5px 9px",borderRadius:6,fontWeight:700}}>{i+1}</span>)}<span>Gray = unrated · ● customer · pin = prospect</span></div>
+      <div className="prototype-controls" aria-label="Score legend">{Array.from({length:10},(_,i)=><span key={i} style={{background:prospectColor(i+1),color:i<3||i>6?"#fff":"#111",padding:"5px 9px",borderRadius:6,fontWeight:700}}>{i+1}</span>)}<span>Gray = unrated · ● customer · pin = prospect</span></div>
       <p className="prototype-note">My accounts uses your latest physical-visit score; all/unclaimed uses the latest recorded score. Map visibility does not transfer ownership or order permissions.</p>
       <GoogleCrmMap pins={pins} onSelect={selectPin}/>
       {!provider&&<p className="prototype-note" role="status">Relative coordinate fallback, not a street map. Only saved coordinates appear below.</p>}
