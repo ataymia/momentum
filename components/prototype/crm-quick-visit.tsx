@@ -14,7 +14,6 @@ import {recordTrustedFieldVisit,type TrustedFieldVisitPayload} from "../../lib/f
 import {useRuntimeMode} from "../../lib/runtime-mode";
 import {useWorkspace} from "../../lib/workspace-context";
 import {useCrm} from "../../lib/crm-context";
-import {navigateToRoute} from "../../lib/navigation-store";
 
 /**
  * A physical field visit is user-attested, not GPS-verified. It is never
