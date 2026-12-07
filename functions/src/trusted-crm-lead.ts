@@ -109,7 +109,7 @@ export async function commitTrustedCrmLead(
     const managedOwner=manages(actor,actorUid,oldOwner);
     const selfClaim=role==="Sales Representative"&&intent.action==="Transfer"&&
       intent.expectedOwnerId===""&&intent.targetUid===actorUid;
-    const claimable=selfClaim&&!ownerUid&&["Prospect","Qualified","Sampled"].includes(txt(account.stage));
+    const claimable=selfClaim&&!ownerUid;
     if(!isAdmin&&role==="Sales Manager"&&ownerUid&&!own&&!managedOwner)
       throw new TrustedCrmLeadError(403,"This account is outside your management scope.");
     if(role==="Sales Representative"&&!own&&!claimable)
@@ -131,7 +131,7 @@ export async function commitTrustedCrmLead(
         ...(intent.action==="Qualify"?{stage:intent.nextStage}:{ownerId:intent.targetUid}),
       };
     }
-    if(!["Prospect","Qualified","Sampled"].includes(txt(account.stage)))
+    if(intent.action==="Qualify"&&!["Prospect","Qualified","Sampled"].includes(txt(account.stage)))
       throw new TrustedCrmLeadError(409,"Customer lifecycle cannot be moved back into the lead pipeline.");
     if(intent.action==="Qualify"){
       if(txt(account.stage)!==intent.expectedStage)
@@ -162,7 +162,7 @@ export async function commitTrustedCrmLead(
           "Confirm sample feedback and purchasing decision":"Confirm buyer needs and next visit"}:
       {...account,ownerId:intent.targetUid,accountManagerId:intent.targetUid,
         responsibilityStartedAt:at,
-        lastActivity:claimable?"Unassigned lead claimed":"Sales responsibility assigned",
+        lastActivity:claimable?"Unassigned account claimed":"Sales responsibility assigned",
         // Assignment is not legal territory verification or a new sales credit.
         nextAction:"Confirm assigned representative handoff and territory review"};
     const nextAccounts={items:oldAccounts.map(row=>row.id===intent.accountId?updated:row)};
