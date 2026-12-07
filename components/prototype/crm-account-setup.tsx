@@ -192,8 +192,8 @@ export function CrmAccountSetup(){
           </div>
         </fieldset>
         <fieldset className="prototype-account-form-section"><legend>Territory review</legend>
-          <label>Out-of-territory explanation, if needed <textarea disabled={!canCreateNew||savingNew} minLength={5} maxLength={500} value={draft.territoryReason} onChange={event=>change("territoryReason",event.target.value)} placeholder="Only required if this location is outside your assigned ZIP guidance"/></label>
-          <p className="prototype-note">A territory exception may need approval. An unassigned or conflicting location cannot silently bypass assignment controls.</p>
+          <label>Out-of-territory explanation, if needed <textarea disabled={!canCreateNew||savingNew} minLength={5} maxLength={500} value={draft.territoryReason} onChange={event=>change("territoryReason",event.target.value)} placeholder="Optional geographic routing note"/></label>
+          <p className="prototype-note">Geographic guidance is advisory. No ZIP explanation is required to create this account.</p>
         </fieldset>
         {creationMessage&&<p role="alert" className="prototype-note">{creationMessage}</p>}
         {duplicateId&&<button type="button" className="prototype-link" onClick={()=>navigateToRoute("/sales/customers/"+encodeURIComponent(duplicateId))}>Review potential duplicate</button>}
