@@ -81,14 +81,15 @@ export async function commitTrustedCrmLead(
   const db=getFirestore();
   const actorRef=db.doc("userAccess/"+actorUid);
   const accountRef=db.doc("domains/workspace/fields/accounts");
+  const commercialRef=db.doc("domains/commercial/fields/_root");
   const activitiesRef=db.doc("domains/workspace/fields/activities");
   const historyRef=db.doc("domains/crm/fields/responsibilityHistory");
   const requestRef=db.doc("crmLeadChangeRequests/"+actorUid+"_"+requestId);
   const metaRef=db.doc("platform/meta");
   return db.runTransaction(async tx=>{
-    const [actorSnap,accountSnap,activitiesSnap,historySnap,priorSnap]=await Promise.all([
+    const [actorSnap,accountSnap,activitiesSnap,historySnap,priorSnap,commercialSnap]=await Promise.all([
       tx.get(actorRef),tx.get(accountRef),tx.get(activitiesRef),
-      tx.get(historyRef),tx.get(requestRef),
+      tx.get(historyRef),tx.get(requestRef),tx.get(commercialRef),
     ]);
     const actor=actorSnap.data() as Row|undefined;
     const role=txt(actor?.role);
@@ -96,8 +97,16 @@ export async function commitTrustedCrmLead(
       !["Administrator","Sales Manager","Sales Representative"].includes(role))
       throw new TrustedCrmLeadError(403,"An active authorized sales identity is required.");
     const oldAccounts=items(accountSnap.data());
-    const account=oldAccounts.find(row=>txt(row.id)===intent.accountId);
-    if(!account)throw new TrustedCrmLeadError(404,"Lead not found.");
+    const baseAccount=oldAccounts.find(row=>txt(row.id)===intent.accountId);
+    if(!baseAccount)throw new TrustedCrmLeadError(404,"Lead not found.");
+    // Employee separation releases ownership in the commercial overlay. Read it
+    // in the same transaction so a visible unclaimed account can really be claimed.
+    const rawRoot=commercialSnap.data()?.data;
+    const root:Row=isRow(rawRoot)?rawRoot:{};
+    const patches:Row=isRow(root.accountPatches)?root.accountPatches:{};
+    const candidate=patches[intent.accountId];
+    const patch:Row=isRow(candidate)?candidate:{};
+    const account:Row={...baseAccount,...patch};
     const ownerUid=txt(account.ownerId);
     const oldOwnerSnap=ownerUid?await tx.get(db.doc("userAccess/"+ownerUid)):null;
     const oldOwner=oldOwnerSnap?.data() as Row|undefined;
@@ -109,7 +118,7 @@ export async function commitTrustedCrmLead(
     const managedOwner=manages(actor,actorUid,oldOwner);
     const selfClaim=role==="Sales Representative"&&intent.action==="Transfer"&&
       intent.expectedOwnerId===""&&intent.targetUid===actorUid;
-    const claimable=selfClaim&&!ownerUid&&["Prospect","Qualified","Sampled"].includes(txt(account.stage));
+    const claimable=selfClaim&&!ownerUid;
     if(!isAdmin&&role==="Sales Manager"&&ownerUid&&!own&&!managedOwner)
       throw new TrustedCrmLeadError(403,"This account is outside your management scope.");
     if(role==="Sales Representative"&&!own&&!claimable)
@@ -131,7 +140,7 @@ export async function commitTrustedCrmLead(
         ...(intent.action==="Qualify"?{stage:intent.nextStage}:{ownerId:intent.targetUid}),
       };
     }
-    if(!["Prospect","Qualified","Sampled"].includes(txt(account.stage)))
+    if(intent.action==="Qualify"&&!["Prospect","Qualified","Sampled"].includes(txt(account.stage)))
       throw new TrustedCrmLeadError(409,"Customer lifecycle cannot be moved back into the lead pipeline.");
     if(intent.action==="Qualify"){
       if(txt(account.stage)!==intent.expectedStage)
@@ -156,16 +165,23 @@ export async function commitTrustedCrmLead(
     }
     const at=new Date().toISOString();
     const eventId="crm-lead-"+randomUUID();
-    const updated:Row=intent.action==="Qualify"?
-      {...account,stage:intent.nextStage,lastActivity:"Lead stage qualified",
+    const delta:Row=intent.action==="Qualify"?
+      {stage:intent.nextStage,lastActivity:"Lead stage qualified",
         nextAction:intent.nextStage==="Sampled"?
           "Confirm sample feedback and purchasing decision":"Confirm buyer needs and next visit"}:
-      {...account,ownerId:intent.targetUid,accountManagerId:intent.targetUid,
+      {ownerId:intent.targetUid,accountManagerId:intent.targetUid,
         responsibilityStartedAt:at,
-        lastActivity:claimable?"Unassigned lead claimed":"Sales responsibility assigned",
+        lastActivity:claimable?"Unassigned account claimed":"Sales responsibility assigned",
         // Assignment is not legal territory verification or a new sales credit.
         nextAction:"Confirm assigned representative handoff and territory review"};
-    const nextAccounts={items:oldAccounts.map(row=>row.id===intent.accountId?updated:row)};
+    const updated:Row={...account,...delta};
+    const nextAccounts={items:oldAccounts.map(row=>row.id===intent.accountId?{...baseAccount,...delta}:row)};
+    // Synchronize only changed fields already present in the overlay. Preserve
+    // pricing, historical stage, attribution, and all unrelated commercial data.
+    const nextPatch:Row={...patch};
+    for(const field of Object.keys(delta)){if(Object.prototype.hasOwnProperty.call(patch,field))nextPatch[field]=delta[field];}
+    const overlayChanged=Object.keys(delta).some(field=>Object.prototype.hasOwnProperty.call(patch,field));
+    const nextCommercial={data:{...root,accountPatches:{...patches,[intent.accountId]:nextPatch}}};
     const activity={id:"act-"+randomUUID(),accountId:intent.accountId,
       type:"note",title:intent.action==="Qualify"?
         "Lead qualification updated":"Sales responsibility transferred",
@@ -182,6 +198,12 @@ export async function commitTrustedCrmLead(
     if(Buffer.byteLength(JSON.stringify(nextAccounts),"utf8")>900_000||
       Buffer.byteLength(JSON.stringify(nextActivities),"utf8")>900_000)
       throw new TrustedCrmLeadError(409,"CRM register needs reconciliation or archival review.");
+    if(overlayChanged){
+      if(Buffer.byteLength(JSON.stringify(nextCommercial),"utf8")>900_000)
+        throw new TrustedCrmLeadError(409,"Commercial overlay needs reconciliation or archival review.");
+      tx.set(commercialRef,nextCommercial,{merge:true});
+      changed[version(commercialRef.path)]=at+"#"+randomUUID().slice(0,6);
+    }
     tx.set(accountRef,nextAccounts);
     tx.set(activitiesRef,nextActivities);
     if(intent.action==="Transfer"){

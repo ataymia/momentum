@@ -48,7 +48,7 @@ export function TerritoryPanel(){
         </article>})}
         {visibleTerritories.length===0&&<div className="review-empty"><MapPinned size={24}/><p>{manager?"No geographic sales suggestions have been configured yet.":"No geographic suggestion is assigned to you yet."}</p></div>}
       </div>
-      {unresolved.length>0&&manager?<div className="payroll-control-alert"><ShieldCheck size={18}/><div><strong>{unresolved.length} account{unresolved.length===1?"":"s"} differ from the geographic suggestion</strong><p>This is a review signal, not a lock. When a sales rep works outside the suggestion, Momentum requires an explanation, creates a territory-exception review, and notifies management.</p></div></div>:null}
+      {unresolved.length>0&&manager?<div className="payroll-control-alert"><ShieldCheck size={18}/><div><strong>{unresolved.length} account{unresolved.length===1?"":"s"} differ from the geographic suggestion</strong><p>This is a review signal, not a lock. Sales representatives may work throughout Arizona; geographic explanations are optional. Visit logging remains independent of account ownership.</p></div></div>:null}
     </Section>
 
     <Modal open={open} title={editingId?"Edit geographic suggestion":"Create geographic suggestion"} description="Draft suggestions may be planned freely. Active suggestions need one recommended sales representative, at least one ZIP, and no overlap with another active suggestion. Account ownership remains manual." onClose={()=>setOpen(false)} footer={<><Button variant="ghost" onClick={()=>setOpen(false)}>Cancel</Button><Button type="submit" form="territory-form">Save suggestion</Button></>}>

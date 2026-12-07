@@ -1,0 +1,44 @@
+name: CRM Maps cloud readiness
+on:
+  push:
+    branches: [review/crm-field-access-map]
+    paths:
+      - '.github/workflows/crm-maps-readiness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Verify Maps readiness without modifying cloud resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CLOUDSDK_CORE_DISABLE_PROMPTS=1
+          project=momentumdis
+          echo '### CRM Maps cloud readiness (read only)' >> "$GITHUB_STEP_SUMMARY"
+          if services=$(gcloud services list --enabled --project="$project" --format='value(config.name)'); then
+            for svc in maps-backend.googleapis.com geocoding-backend.googleapis.com apikeys.googleapis.com; do
+              if grep -Fxq "$svc" <<< "$services"; then
+                echo "- $svc: enabled" | tee -a "$GITHUB_STEP_SUMMARY"
+              else
+                echo "- $svc: not listed as enabled" | tee -a "$GITHUB_STEP_SUMMARY"
+              fi
+            done
+          else
+            echo '- Service listing unavailable with current credentials.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if billing=$(gcloud billing projects describe "$project" --format='value(billingEnabled)' 2>/dev/null); then
+            echo "- Billing enabled: $billing" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo '- Billing status unavailable with current credentials.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          token=$(gcloud auth print-access-token)
+          echo "::add-mask::$token"
+          curl --fail --silent --show-error --request POST             --header "Authorization: Bearer $token"             --header 'Content-Type: application/json'             --data '{"permissions":["serviceusage.services.enable","serviceusage.services.list","apikeys.keys.create","apikeys.keys.get","apikeys.keys.getKeyString","apikeys.keys.list","apikeys.keys.update"]}'             "https://cloudresourcemanager.googleapis.com/v1/projects/$project:testIamPermissions"             | python -c 'import json,sys; result=json.load(sys.stdin); print("Granted project permissions: "+", ".join(result.get("permissions",[])))' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'No service enabled, key created, billing changed or customer address submitted.' >> "$GITHUB_STEP_SUMMARY"

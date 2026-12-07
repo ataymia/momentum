@@ -3,6 +3,7 @@
 import {useMemo,useRef,useState} from "react";
 import type {FormEvent} from "react";
 import {canClaimUnassignedProspect} from "../../lib/access";
+import {navigateToRoute} from "../../lib/navigation-store";
 import {employeePhysicalVisits,employeeVisitLabel} from "../../lib/employee-admin";
 import {GOLDEN_EAGLE_SKUS} from "../../lib/product-catalog";
 import {matchQuickVisitAccount,quickVisitBusinessLabel,quickVisitLocationId,quickVisitSuggestions} from "../../lib/quick-visit";
@@ -13,7 +14,6 @@ import {recordTrustedFieldVisit,type TrustedFieldVisitPayload} from "../../lib/f
 import {useRuntimeMode} from "../../lib/runtime-mode";
 import {useWorkspace} from "../../lib/workspace-context";
 import {useCrm} from "../../lib/crm-context";
-import {navigateToRoute} from "../../lib/navigation-store";
 
 /**
  * A physical field visit is user-attested, not GPS-verified. It is never
@@ -21,7 +21,7 @@ import {navigateToRoute} from "../../lib/navigation-store";
  * logs without inventory removal. Connected saves require a trusted server receipt.
  */
 export function CrmQuickVisit(){
-  const {scope,data,currentUser,claimUnassignedProspect}=useWorkspace();
+  const {data,currentUser,claimUnassignedProspect}=useWorkspace();
   const {crm,addInteraction}=useCrm();
   const runtime=useRuntimeMode();
   const firebase=useFirebaseSessionOptional();
@@ -47,8 +47,8 @@ export function CrmQuickVisit(){
   const localDemo=runtime.isDemo&&momentumStorage.mode()==="local";
   const connected=!runtime.isDemo&&momentumStorage.mode()==="firestore"&&firebase?.status==="ready"&&Boolean(firebase.session);
   const canWrite=Boolean(currentUser&&["Administrator","Sales Manager","Sales Representative"].includes(currentUser.role)&&(localDemo||connected));
-  const matched=scope.accounts.find(a=>a.id===selectedId)??matchQuickVisitAccount(scope.accounts,business);
-  const suggestions=useMemo(()=>business.trim()&&!matched?quickVisitSuggestions(scope.accounts,business):[],[scope.accounts,business,matched]);
+  const matched=data.accounts.find(a=>a.id===selectedId)??matchQuickVisitAccount(data.accounts,business);
+  const suggestions=useMemo(()=>business.trim()&&!matched?quickVisitSuggestions(data.accounts,business):[],[data.accounts,business,matched]);
   const visits=useMemo(()=>currentUser?employeePhysicalVisits(crm,currentUser.id):[],[crm,currentUser]);
   const filteredVisits=useMemo(()=>visits.filter(v=>
     (!historyFrom||v.occurredAt.slice(0,10)>=historyFrom)&&
@@ -70,7 +70,7 @@ export function CrmQuickVisit(){
   if(!currentUser||!["Administrator","Sales Manager","Sales Representative"].includes(currentUser.role))return <div className="prototype-empty">An authorized Sales employee session is required.</div>;
 
   const choose=(id:string)=>{
-    const account=scope.accounts.find(a=>a.id===id);
+    const account=data.accounts.find(a=>a.id===id);
     if(account){setSelectedId(account.id);setBusiness(quickVisitBusinessLabel(account));setFeedback("");}
   };
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
@@ -80,7 +80,7 @@ export function CrmQuickVisit(){
     if(!physical||!name){setFeedback("Confirm you physically visited the business and provide its name.");return;}
     if(!Number.isInteger(score)||score<1||score>10){setFeedback("A prospect score must be between 1 and 10.");return;}
     if(sampleProduct&&(!Number.isInteger(sampleQuantity)||sampleQuantity<1||sampleQuantity>1000)){setFeedback("Sample cans must be a positive whole number up to 1000.");return;}
-    const linked=scope.accounts.find(a=>a.id===selectedId)??matchQuickVisitAccount(scope.accounts,name);
+    const linked=data.accounts.find(a=>a.id===selectedId)??matchQuickVisitAccount(data.accounts,name);
     if(connected&&firebase?.session){
       if(saving)return;
       const visit:TrustedFieldVisitPayload={
@@ -174,7 +174,7 @@ export function CrmQuickVisit(){
         </fieldset>
         <p className="prototype-note">Samples are field logs only and do not deduct warehouse inventory. Do not log calls, route plans or virtual meetings as physical visits. No external messages are sent.</p>
         {feedback&&<p role="status">{feedback}</p>}
-        {canWrite&&<div className="prototype-controls"><button type="submit" disabled={!physical||saving}>{saving?"Saving to CRM…":"Save field visit"}</button>{matched&&canClaimUnassignedProspect(currentUser,matched)&&<button type="button" onClick={()=>{if(claimUnassignedProspect(matched.id))setFeedback("Unassigned prospect claimed in local demo. Original visit and account IDs retained.");else setFeedback("Prospect claim rejected.");}}>Claim unassigned prospect</button>}</div>}
+        {canWrite&&<div className="prototype-controls"><button type="submit" disabled={!physical||saving}>{saving?"Saving to CRM…":"Save field visit"}</button>{matched&&canClaimUnassignedProspect(currentUser,matched)&&<button type="button" onClick={()=>{if(!localDemo){navigateToRoute("/crm/unclaimed");return;}if(claimUnassignedProspect(matched.id))setFeedback("Unassigned prospect claimed in local demo. Original visit and account IDs retained.");else setFeedback("Prospect claim rejected.");}}>{localDemo?"Claim unassigned account":"Review and claim account"}</button>}</div>}
       </form>
     </section>
     <section className="prototype-panel"><h2>My recorded physical visits</h2>

@@ -40,6 +40,7 @@ type NewResponsibility = Pick<ResponsibilityEvent, "locationId" | "fromUserId" |
 type MutationResult = { ok: boolean; message?: string };
 type CrmContextValue = {
   crm: CrmState;
+  mapRatings: {locationId:string;userId:string;score:number;at:string}[];
   addContact: (input: NewContact) => string;
   updateContact: (id:string,patch:Partial<Pick<CrmContact,"name"|"role"|"email"|"phone"|"decisionRole"|"active">>)=>MutationResult;
   addInteraction: (input: NewInteraction) => string;
@@ -156,7 +157,8 @@ export function CrmProvider({ children }: { children: ReactNode }) {
   const addInteraction = (input: NewInteraction) => {
     if (!runtime.isDemo || momentumStorage.mode() !== "local") return "";
     const quickVisit = isQuickVisitLocationId(input.locationId) && ["Visit", "Sample"].includes(input.type) && Boolean(input.quickVisitBusinessName?.trim());
-    if (!salesRole || !currentUser || (!locationInScope(input.locationId) && !quickVisit) || !interactionTypes.has(input.type) || !input.summary.trim()) return "";
+    const crossAccountVisit = data.accounts.some(account => account.id === input.locationId) && Boolean(input.quickVisitBusinessName?.trim()) && ((input.type === "Visit" && input.physicalVisit === true) || input.type === "Sample");
+    if (!salesRole || !currentUser || (!locationInScope(input.locationId) && !quickVisit && !crossAccountVisit) || !interactionTypes.has(input.type) || !input.summary.trim()) return "";
     if (input.contactId && (!locationInScope(input.locationId) || !contactMatchesLocation(state, input.contactId, input.locationId, data))) return "";
     if (input.sampleUnit && (input.type !== "Sample" || !["can", "case"].includes(input.sampleUnit))) return "";
     if (input.nextActionDate && !validDateKey(input.nextActionDate)) return "";
@@ -221,7 +223,17 @@ export function CrmProvider({ children }: { children: ReactNode }) {
   const resetCrm = () => {
     if (runtime.isDemo && momentumStorage.mode() === "local" && currentUser?.role === "Administrator") setCrm(createCrmSeed(data));
   };
-  const value: CrmContextValue = { crm, addContact, updateContact, addInteraction, addOpportunity, updateOpportunity, recordResponsibility, resetCrm };
+  const mapRatings=useMemo(()=>{
+    if(!salesRole)return [];
+    const latest=new Map<string,{locationId:string;userId:string;score:number;at:string}>();
+    for(const v of state.interactions){
+      if(v.type!=="Visit"||!v.physicalVisit||!Number.isInteger(v.prospectRating)||v.prospectRating!<1||v.prospectRating!>10)continue;
+      const key=v.locationId+"|"+v.userId,prior=latest.get(key);
+      if(!prior||v.occurredAt>prior.at)latest.set(key,{locationId:v.locationId,userId:v.userId,score:v.prospectRating!,at:v.occurredAt});
+    }
+    return [...latest.values()];
+  },[salesRole,state.interactions]);
+  const value: CrmContextValue = { crm,mapRatings, addContact, updateContact, addInteraction, addOpportunity, updateOpportunity, recordResponsibility, resetCrm };
   return <CrmContext.Provider value={value}>{children}</CrmContext.Provider>;
 }
 

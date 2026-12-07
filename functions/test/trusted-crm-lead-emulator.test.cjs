@@ -185,5 +185,9 @@ test("Unclaimed leads are claimed exactly once by an active representative",asyn
  assert.equal(saved.lifetimeCases,0);
  assert.equal((await db.doc("domains/crm/fields/responsibilityHistory").get()).data().items.length,1);
  assert.equal((await commitTrustedCrmLead(rep,transfer(secondId,"",rep),"claimqualified"+key)).ownerId,rep);
- await denied(commitTrustedCrmLead(rep,transfer(currentCustomer,"",rep),"claimactive"+key),403);
+ const customerBefore=(await accounts.get()).data().items.find(x=>x.id===currentCustomer);
+ assert.equal((await commitTrustedCrmLead(rep,transfer(currentCustomer,"",rep),"claimactive"+key)).ownerId,rep);
+ const customerAfter=(await accounts.get()).data().items.find(x=>x.id===currentCustomer);
+ assert.equal(customerAfter.stage,customerBefore.stage);
+ assert.equal(customerAfter.lifetimeCases,customerBefore.lifetimeCases);
 });

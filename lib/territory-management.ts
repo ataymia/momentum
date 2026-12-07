@@ -40,6 +40,8 @@ export type TerritorySettings = {
    */
   defaultBufferMiles: number;
   enforcement: TerritoryEnforcementMode;
+  /** Explicit opt-in when leadership begins assigning ZIP territories. */
+  enforceAssignedTerritories?: boolean;
   /** Roles that may hold a territory assignment. Driven by role, never by a person. */
   eligibleRoles: Role[];
   /** Roles that may work any location regardless of territory (management oversight). */
@@ -55,11 +57,12 @@ export type TerritorySettings = {
 export const DEFAULT_TERRITORY_SETTINGS: TerritorySettings = {
   version: 1,
   defaultBufferMiles: 0,
-  enforcement: "RequireException",
+  enforcement: "Advisory",
+  enforceAssignedTerritories: false,
   eligibleRoles: ["Sales Representative"],
   unrestrictedRoles: ["Administrator", "Sales Manager"],
   managerInheritsSupervisedTerritories: true,
-  unassignedAreaPolicy: "RequireException",
+  unassignedAreaPolicy: "Open",
   strategicAccountsBypassTerritory: true,
 };
 
@@ -257,6 +260,7 @@ export function normalizeTerritorySettings(input: unknown): TerritorySettings {
   return {
     version: 1,
     defaultBufferMiles: finite(raw.defaultBufferMiles) && raw.defaultBufferMiles! >= 0 ? raw.defaultBufferMiles! : DEFAULT_TERRITORY_SETTINGS.defaultBufferMiles,
+    enforceAssignedTerritories: raw.enforceAssignedTerritories === true,
     enforcement: ENFORCEMENT.has(raw.enforcement as TerritoryEnforcementMode) ? raw.enforcement! : DEFAULT_TERRITORY_SETTINGS.enforcement,
     eligibleRoles: roles(raw.eligibleRoles, DEFAULT_TERRITORY_SETTINGS.eligibleRoles),
     unrestrictedRoles: roles(raw.unrestrictedRoles, DEFAULT_TERRITORY_SETTINGS.unrestrictedRoles),
@@ -502,6 +506,9 @@ export function evaluateTerritoryAccess(input: TerritoryEvaluation): TerritoryDe
   }
   if (!input.actorIsActive) {
     return decision({ ...base, outcome: "Blocked", allowed: false, reason: "Territory access requires active employment." });
+  }
+  if (!settings.enforceAssignedTerritories) {
+    return decision({ ...base, outcome: "Authorized", allowed: true, reason: "Geographic enforcement is paused until leadership enables ZIP territory assignments." });
   }
   if (roleIsTerritoryUnrestricted(settings, actor.role)) {
     return decision({ ...base, outcome: "AuthorizedUnrestrictedRole", allowed: true, reason: `${actor.role} may work any location.` });
