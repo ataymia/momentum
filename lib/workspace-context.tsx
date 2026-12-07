@@ -268,16 +268,8 @@ function EnhancedWorkspaceProvider({ children }: { children: ReactNode }) {
 
   const territoryExceptionExists = (accountId: string, repId: string) => commercial.approvals.some((approval) => approval.type === "Territory exception" && approval.recordId === accountId && approval.requesterId === repId && approval.status !== "Returned");
 
-  const requestTerritoryReason = (accountName: string, postalCode: string | undefined, repId: string, action: string, supplied?: string) => {
-    const provided = supplied?.trim() ?? "";
-    if (provided.length >= 5) return provided;
-    if (typeof window === "undefined") return "";
-    const territory = territoryForPostalCode(data, postalCode);
-    const suggestedRep = territory?.ownerId ? data.users.find((user) => user.id === territory.ownerId) : undefined;
-    const actualRep = data.users.find((user) => user.id === repId);
-    const suggestion = territory ? `${territory.name}${suggestedRep ? ` (${suggestedRep.name})` : ""}` : "no configured territory";
-    return window.prompt(`${accountName} is outside ${actualRep?.name ?? "this rep"}'s geographic suggestion. Suggested coverage: ${suggestion}.\n\nThis will not block the work, but Momentum requires a reason so the exception can be documented and reviewed.\n\nWhy is ${action} happening outside the suggestion?`)?.trim() ?? "";
-  };
+  // A ZIP suggestion is advisory; a rep never needs an explanation to work.
+  const requestTerritoryReason = (supplied?: string) => supplied?.trim() ?? "";
 
   const recordTerritoryException = (accountId: string, accountName: string, postalCode: string | undefined, repId: string, action: string, reason: string, status: Approval["status"]) => {
     const territory = territoryForPostalCode(data, postalCode);
@@ -297,8 +289,8 @@ function EnhancedWorkspaceProvider({ children }: { children: ReactNode }) {
     const rep = data.users.find((user) => user.id === repId);
     if (!rep || rep.role !== "Sales Representative" || !territorySystemEnabled(data) || !isTerritoryDeviation(data, account.postalCode, repId)) return true;
     if (territoryExceptionExists(account.id, repId)) return true;
-    const reason = requestTerritoryReason(account.locationName ?? account.name, account.postalCode, repId, action, suppliedReason);
-    if (reason.length < 5) return false;
+    const reason = requestTerritoryReason(suppliedReason);
+    if (reason.length < 5) return true;
     recordTerritoryException(account.id, account.locationName ?? account.name, account.postalCode, repId, action, reason, currentUser?.role === "Sales Representative" ? "Pending" : "Approved");
     return true;
   };
@@ -364,14 +356,14 @@ function EnhancedWorkspaceProvider({ children }: { children: ReactNode }) {
     let exceptionReason="";
     const repDeviation=currentUser?.role==="Sales Representative"&&territorySystemEnabled(data)&&isTerritoryDeviation(data,postalCode,currentUser.id);
     if(repDeviation){
-      exceptionReason=requestTerritoryReason(account.name,postalCode,currentUser!.id,"creating this account",territoryExceptionReason);
-      if(exceptionReason.length<5)return null;
+      exceptionReason=requestTerritoryReason(territoryExceptionReason);
+      // ZIP exceptions are optional notes while territories are advisory.
     }
     if (findAccountDuplicate(data.accounts, account)) return null;
     const id = base.createAccount({...account,postalCode,deliveryAddressSameAsBusiness,deliveryStreetAddress,deliveryLocation,deliveryPostalCode});
     if (id) {
       setCommercial((state) => ({ ...state, accountPatches: { ...state.accountPatches, [id]: { premiseType: "Unclassified", businessType: account.channel.trim(), categoryReviewDate: plusDays(today(), 90),postalCode } } }));
-      if(repDeviation&&currentUser)recordTerritoryException(id,account.name,postalCode,currentUser.id,"creating this account",exceptionReason,"Pending");
+      if(repDeviation&&currentUser&&exceptionReason.length>=5)recordTerritoryException(id,account.name,postalCode,currentUser.id,"creating this account",exceptionReason,"Pending");
     }
     return id;
   };
