@@ -42,7 +42,7 @@ type VisitResult={
 
 /**
  * Idempotent Firestore transaction. A browser cannot choose the actor, event
- * time, link to a foreign customer, create a sale, or decrement inventory.
+ * time, create a sale, transfer account ownership, or decrement inventory.
  * Samples and physical visits succeed or fail together.
  * @param {string} actorUid Firebase identity proven by caller.
  * @param {unknown} untrusted Untrusted form payload.
@@ -107,32 +107,9 @@ export async function commitTrustedCrmFieldVisit(
         .find(item=>text(item.id)===input.accountId);
       if (!account)throw new TrustedCrmVisitError(
         404,"Linked customer location does not exist.");
-      const ownerId=text(account.ownerId);
-      if (role==="Administrator" || ownerId===actorUid) {
-        locationId=input.accountId;
-      } else if (!ownerId) {
-        if (role==="Sales Manager" ||
-          (role==="Sales Representative"&&
-            account.stage==="Prospect")) {
-          locationId=input.accountId;
-        }
-      } else if (role==="Sales Manager") {
-        const ownerAccess=await tx.get(db.doc("userAccess/"+ownerId));
-        const owner=ownerAccess.data();
-        // Team-wide scope follows actual access records. An inactive owner
-        // cannot grant a broader account scope.
-        const managedTeams=Array.isArray(actor?.managedTeams)?
-          actor.managedTeams:[];
-        if (owner?.accountState==="Active"&&
-          (owner.managerId===actorUid ||
-           managedTeams.includes(owner.team))&&
-          ["Sales Manager","Sales Representative"].includes(
-            text(owner.role))) {
-          locationId=input.accountId;
-        }
-      }
-      if (!locationId)throw new TrustedCrmVisitError(
-        403,"That customer location is outside your authorized sales scope.");
+      // Logging a real visit is independent of account ownership or territory.
+      // Actor identity, active sales role and canonical location still must be valid.
+      locationId=input.accountId;
     } else {
       // Unmatched freehand visits are never silently made customers.
       locationId=syntheticVisitLocationId(input.businessName);
