@@ -468,7 +468,7 @@ function EnhancedWorkspaceProvider({ children }: { children: ReactNode }) {
     // server transaction and audit receipt, not a browser-authored patch.
     if(!demoMode || momentumStorage.mode()!=="local")return false;
     if(!currentUser||currentUser.role!=="Sales Representative")return false;const account=data.accounts.find((item)=>item.id===accountId);
-    if(!account||!["Prospect","Qualified","Sampled"].includes(account.stage)||account.ownerId)return false;
+    if(!account||account.ownerId)return false;
     setCommercial((state)=>({...state,accountPatches:{...state.accountPatches,[accountId]:{...(state.accountPatches[accountId]??{}),ownerId:currentUser.id,accountManagerId:currentUser.id,responsibilityStartedAt:now(),lastActivity:`Prospect claimed by ${currentUser.name}`}},activities:[{id:uid("act-claim"),accountId,type:"note",title:"Unassigned prospect claimed",detail:`${currentUser.name} claimed the existing prospect record. No duplicate was created.`,at:now(),userId:currentUser.id},...state.activities]}));return true;
   };
   const releaseProspectOwnership=(accountId:string,reason:string)=>{
