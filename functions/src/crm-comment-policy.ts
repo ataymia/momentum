@@ -1,4 +1,4 @@
-/* eslint-disable max-len, comma-spacing, key-spacing, indent, object-curly-spacing, curly, brace-style, keyword-spacing, arrow-parens, space-before-blocks, require-jsdoc, valid-jsdoc */
+/* eslint-disable max-len, comma-spacing, key-spacing, indent, object-curly-spacing, curly, brace-style, keyword-spacing, arrow-parens, space-before-blocks */
 type Access={role?:unknown;accountState?:unknown;managerId?:unknown;team?:unknown};
 export function canAccessCommentThread(uid:string,actor:Access|undefined,ownerId:string,owner?:Access):boolean{
  if(!uid||actor?.accountState!=="Active")return false;
@@ -10,5 +10,5 @@ export function canAccessCommentThread(uid:string,actor:Access|undefined,ownerId
 }
 export function validCommentText(value:unknown):boolean{
  return typeof value==="string"&&value.trim().length>0&&value.length<=4000&&
-  !Array.from(value).some(c=>{const n=c.charCodeAt(0);return (n<32&&n!==9&&n!==10&&n!==13)||n===127;});
+  !Array.from(value).some(c=>{const n=c.charCodeAt(0); return (n<32&&n!==9&&n!==10&&n!==13)||n===127;});
 }

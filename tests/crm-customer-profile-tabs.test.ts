@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {canAccessCommentThread,validCommentText} from "../functions/src/crm-comment-policy";
+import {createRequire} from "node:module";
+// Functions are CommonJS; use the same module boundary the Functions build uses.
+const {canAccessCommentThread,validCommentText}=createRequire(import.meta.url)("../functions/src/crm-comment-policy.ts") as typeof import("../functions/src/crm-comment-policy");
 import {readFileSync} from "node:fs";
 import {recordRouteMatch} from "../lib/navigation-route-contract";
 import {canVisitRoute} from "../lib/navigation-route-registry";

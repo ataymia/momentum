@@ -9,7 +9,6 @@ export const ROUTE_PING_INTERVAL_MINUTES = 15;
 export const ROUTE_PING_INTERVAL_MS = ROUTE_PING_INTERVAL_MINUTES * 60_000;
 export const ROUTE_SAMPLE_MIN_SECONDS = ROUTE_PING_INTERVAL_MINUTES * 60;
 export const DEPARTURE_CONFIRM_SECONDS = 30;
-export const MAX_ROUTE_SAMPLES = 10000;
 
 export type TrackingPermission = "Idle" | "Requesting" | "Active" | "Denied" | "Unavailable" | "Stopped";
 export type TrackingSessionEndReason = "Logout" | "Clock out" | "No active clock" | "Role not tracked" | "Permission denied" | "Browser unavailable" | "Manual stop";
@@ -116,7 +115,7 @@ export function normalizeFieldTrackingState(input: unknown): FieldTrackingState 
     version: 1,
     geofences: Array.isArray(state.geofences) ? state.geofences.filter((item) => validCoordinate(item.latitude, item.longitude) && item.radiusMiles > 0) : [],
     sessions: Array.isArray(state.sessions) ? state.sessions : [],
-    samples: Array.isArray(state.samples) ? retainRouteEvidence(state.samples.filter((item) => validCoordinate(item.latitude, item.longitude))).slice(0, MAX_ROUTE_SAMPLES) : [],
+    samples: Array.isArray(state.samples) ? retainRouteEvidence(state.samples.filter((item) => validCoordinate(item.latitude, item.longitude))) : [],
     appointmentEvents: Array.isArray(state.appointmentEvents) ? retainRouteEvidence(state.appointmentEvents) : [],
     exceptions: Array.isArray(state.exceptions) ? state.exceptions : [],
     departureAlerts: Array.isArray(state.departureAlerts) ? state.departureAlerts : [],

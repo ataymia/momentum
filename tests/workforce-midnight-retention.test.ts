@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {ROUTE_RETENTION_DAYS,retainRouteEvidence} from "../lib/route-retention";
 
 test("server midnight boundary closes only prior-day open punches and never rewrites employee punch evidence",async()=>{
   const mod=await import(new URL("../functions/src/workforce-retention.ts",import.meta.url).href);
@@ -20,12 +21,14 @@ test("server midnight boundary closes only prior-day open punches and never rewr
   assert.equal(result.entries[2].clockOut,"16:00");
   assert.equal(close(result.entries,"2026-10-20").closed,0);
 });
-test("server location cleanup excludes old GPS and does not erase day-ten boundary",async()=>{
+test("server location cleanup excludes old GPS and does not erase day-forty boundary",async()=>{
   const mod=await import(new URL("../functions/src/workforce-retention.ts",import.meta.url).href);
   const rows=[{id:"new",at:"2026-10-20T10:00:00-07:00"},
-    {id:"old",at:"2026-10-10T23:59:00-07:00"},
-    {id:"edge",at:"2026-10-11T00:01:00-07:00"}];
+    {id:"old",at:"2026-09-10T23:59:00-07:00"},
+    {id:"edge",at:"2026-09-11T00:00:00-07:00"}];
+  assert.equal(mod.ROUTE_RETENTION_DAYS,ROUTE_RETENTION_DAYS);
   assert.deepEqual(mod.retainedLocationItems(rows,"2026-10-20").map((row:{id:string})=>row.id),["new","edge"]);
+  assert.deepEqual(mod.retainedLocationItems(rows,"2026-10-20"),retainRouteEvidence(rows,"2026-10-20T12:00:00-07:00"));
 });
 
 test("midnight punch closure is role-agnostic across the entire employee workforce",async()=>{

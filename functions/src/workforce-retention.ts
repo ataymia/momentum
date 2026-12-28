@@ -7,6 +7,8 @@ const obj=(value:unknown):value is Row=>Boolean(value&&typeof value==="object"&&
 const txt=(value:unknown)=>typeof value==="string"?value.trim():"";
 const items=(value:Row|undefined):Row[]=>Array.isArray(value?.items)?value.items.filter(obj):[];
 const zone="America/Phoenix";
+// Must match the frontend route-retention contract (verified by regression test).
+export const ROUTE_RETENTION_DAYS=40;
 const arizonaDay=(value:Date)=>{
   const pieces=new Intl.DateTimeFormat("en-US",{timeZone:zone,
     year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(value);
@@ -49,10 +51,10 @@ export function closePriorDayOpenPunches(rows:Row[],day:string):{entries:Row[];c
  * Drop old GPS coordinates, preserving separate payroll records/geofences.
  * @param {Row[]} rows Location event/sample records.
  * @param {string} today Current Arizona date.
- * @return {Row[]} Location rows inside the ten-date window.
+ * @return {Row[]} Location rows inside the forty-date window.
  */
 export function retainedLocationItems(rows:Row[],today:string):Row[]{
-  const start=offsetDays(today,-9);
+  const start=offsetDays(today,1-ROUTE_RETENTION_DAYS);
   return rows.filter((row)=>{
     const at=txt(row.at);
     if(!at||!Number.isFinite(Date.parse(at)))return false;

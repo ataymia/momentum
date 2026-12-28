@@ -3,6 +3,9 @@ import { collectedCashFacts, resolvedPaidOrderFacts } from "./commercial-source"
 import type { CommerceState } from "./commerce-engine";
 import type { CrmState } from "./crm-engine";
 import type { FieldTrackingState } from "./location-tracking-engine";
+import { roleIsTracked } from "./location-tracking-engine";
+import { routeRetentionStart, retainRouteEvidence, ROUTE_RETENTION_DAYS } from "./route-retention";
+import { classifyGpsEvidence, type GpsEvidenceStatus } from "./gps-ping-audit";
 import type { WorkspaceData, TimeEntry } from "./types";
 
 export type AuditCategory = "Timekeeping" | "Field" | "Sales" | "Accounts";
@@ -10,7 +13,7 @@ export type AuditFlag = { category: AuditCategory; reason: string };
 export type AuditDay = {
   userId: string; employee: string; date: string; timeEntries: number; firstClockIn?: string; lastClockOut?: string;
   autoClosed: boolean; incompletePunch: boolean; corrected: boolean;
-  lastPhysicalVisit?: string; lastWorkEvent?: string; lastGps?: string;
+  lastPhysicalVisit?: string; lastWorkEvent?: string; firstGps?: string; lastGps?: string; gpsEvidence: GpsEvidenceStatus;
   visitToOutMinutes?: number; workToOutMinutes?: number; gpsToOutMinutes?: number;
   physicalVisits: number; distinctVisitedAccounts: number; savedGpsPoints: number;
   placedOrders: number; fullyPaidOrders: number; flags: AuditFlag[];
@@ -32,7 +35,7 @@ export type VisitLocationAudit = {
   paidOrdersCreditedToRep: number; selectedTeamVisits: number;
 };
 export type AdminAuditReport = {
-  from: string; to: string; generatedAt: string; reviewedEmployees: number;
+  from: string; to: string; generatedAt: string; reviewedEmployees: number; gpsRetentionStart: string;
   days: AuditDay[]; sales: SalesAudit[]; visits: VisitLocationAudit[];
   definitions: string[];
 };
@@ -73,6 +76,7 @@ export function buildAdminAudit(
       (Date.parse(to + "T12:00:00-07:00") - Date.parse(from + "T12:00:00-07:00")) / 86400000 > 92)
     throw new Error("Choose a valid period of 93 days or less.");
   const selected = new Set(userIds);
+  const retainedSamples = retainRouteEvidence(tracking.samples,generatedAt);
   const people = data.users.filter(user => selected.has(user.id) && user.role !== "Customer");
   const paid = resolvedPaidOrderFacts(data, commerce);
   const cash = collectedCashFacts(data, commerce);
@@ -89,7 +93,7 @@ export function buildAdminAudit(
     const interactions = crm.interactions.filter(item => item.userId === user.id && inPeriod(dateOf(item.occurredAt), from, to));
     const legacyWork = data.activities.filter(item => item.userId === user.id && inPeriod(dateOf(item.at), from, to));
     const completed = data.appointments.filter(item => item.ownerId === user.id && item.completedAt && item.status === "Completed" && inPeriod(dateOf(item.completedAt), from, to));
-    const geo = tracking.samples.filter(item => item.userId === user.id && inPeriod(dateOf(item.at), from, to));
+    const geo = retainedSamples.filter(item => item.userId === user.id && inPeriod(dateOf(item.at), from, to));
     const opened = data.accounts.filter(item => item.createdByUid === user.id && inPeriod(dateOf(item.createdAt), from, to));
     const userOrders = data.orders.filter(order => (order.creditedRepId ?? order.ownerId) === user.id && inPeriod(dateOf(order.placedAt), from, to));
     const paidPeriod = paid.filter(fact => fact.creditedUserId === user.id && inPeriod(fact.paidAt, from, to));
@@ -141,7 +145,10 @@ export function buildAdminAudit(
       const firstClockIn = entryDay.length ? Math.min(...entryDay.map(e => timeAt(e,"clockIn")).filter((n): n is number => n !== undefined)) : undefined;
       const lastClockOut = latest(entryDay.map(e => timeAt(e,"clockOut")));
       const lastVisit = latest(visitTimes), lastWork = latest(workTimes);
-      const lastGps = latest(geoDay.map(e => parse(e.at)));
+      const gpsTimes = geoDay.map(e => parse(e.at)).filter((n): n is number => n !== undefined);
+      const firstGps = gpsTimes.length ? Math.min(...gpsTimes) : undefined;
+      const lastGps = latest(gpsTimes);
+      const gpsEvidence = classifyGpsEvidence(date, geoDay.length, generatedAt, roleIsTracked(user.role));
       const flags: AuditFlag[] = [];
       const addFlag = (category: AuditCategory, reason: string) => flags.push({ category, reason });
       const autoClosed = entryDay.some(isAutoClosed);
@@ -157,14 +164,14 @@ export function buildAdminAudit(
         if (workGap !== undefined && workGap >= 60) addFlag("Field", "Last work event to clock-out: " + workGap + " minutes.");
         if (entryDay.length && !workTimes.length) addFlag("Sales", "No logged work activity.");
       }
-      if (user.role === "Sales Representative" && entryDay.length && !geoDay.length)
-        addFlag("Field", "No GPS history for day.");
+      if (user.role === "Sales Representative" && entryDay.length && gpsEvidence === "no-loaded-pings")
+        addFlag("Field", "No pings in loaded route history; verify sync and permission.");
       if (lastWork !== undefined && lastClockOut !== undefined && lastWork > lastClockOut + 60000)
         addFlag("Timekeeping", "Work event after clock-out.");
       dayRows.push({userId:user.id,employee:user.name,date,timeEntries:entryDay.length,
         firstClockIn:toIso(firstClockIn),lastClockOut:toIso(lastClockOut),
         autoClosed,incompletePunch:entryDay.some(e=>!e.clockOut),corrected:entryDay.some(e=>Boolean(e.corrections?.length)),
-        lastPhysicalVisit:toIso(lastVisit),lastWorkEvent:toIso(lastWork),lastGps:toIso(lastGps),
+        lastPhysicalVisit:toIso(lastVisit),lastWorkEvent:toIso(lastWork),firstGps:toIso(firstGps),lastGps:toIso(lastGps),gpsEvidence,
         visitToOutMinutes:visitGap,workToOutMinutes:workGap,gpsToOutMinutes:gpsGap,
         physicalVisits:visitDay.length,distinctVisitedAccounts:new Set(visitDay.map(v=>v.locationId)).size,
         savedGpsPoints:geoDay.length,placedOrders:userOrders.filter(e=>e.status!=="Cancelled" && dateOf(e.placedAt)===date).length,
@@ -208,7 +215,7 @@ export function buildAdminAudit(
   for (const visit of visitRows) selectedVisitTotals.set(visit.locationId,(selectedVisitTotals.get(visit.locationId)??0)+visit.visits);
   for (const visit of visitRows) visit.selectedTeamVisits=selectedVisitTotals.get(visit.locationId)??visit.visits;
   visitRows.sort((a,b)=>b.visits-a.visits||a.employee.localeCompare(b.employee)||a.location.localeCompare(b.location));
-  return {from,to,generatedAt,reviewedEmployees:people.length,days:dayRows,sales,visits:visitRows,
+  return {from,to,generatedAt,reviewedEmployees:people.length,gpsRetentionStart:routeRetentionStart(generatedAt),days:dayRows,sales,visits:visitRows,
     definitions:[
       "Midnight auto-close marker is recorded by the existing Phoenix scheduled job. It is a missed punch needing reconciliation, not verified shift end.",
       "Physical visits = CRM Visit interactions marked physicalVisit=true; every saved visit record counts once. Unique locations are distinct location IDs for each employee.",
@@ -223,7 +230,7 @@ export function buildAdminAudit(
       "Owned-book ordering = currently owned locations with at least one eligible order placed during the period, divided by the currently owned locations.",
       "Net collected = payment allocations less settled refunds attributed to the rep and settled in the period. This differs from placed order value and can include payments for prior-period orders.",
       "Reordering account = rep-credited paid order with an earlier paid order for that location. Historical missing records can undercount reorders.",
-      "GPS is browser-sampled and retained separately for ten Arizona calendar days; missing points are not evidence an employee was inactive.",
+      "GPS is browser-sampled and retained separately for "+ROUTE_RETENTION_DAYS+" Arizona calendar days; dates before the retention window are unavailable, not zero-ping evidence. Empty days prior to the December 28 extension may have been purged under the previous policy and are not scored as missing pings. No pings in loaded history can also reflect sync or permissions. Missing points are not evidence an employee was inactive.",
       "Last work event uses attributed CRM/work actions, completed appointments and verified account creation. Order sales credit does not by itself prove who performed the order entry.",
       "All time differences compare existing timestamps, not verified hours worked. Review exceptions, travel, calls, off-platform work and payroll corrections before decisions.",
     ]};

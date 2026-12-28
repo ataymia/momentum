@@ -5,7 +5,6 @@ import { arizonaDateKey } from "./date-time";
 import {
   DEFAULT_GEOFENCE_RADIUS_MILES,
   FIELD_TRACKING_STORAGE_KEY,
-  MAX_ROUTE_SAMPLES,
   MAX_VERIFICATION_ACCURACY_METERS,
   ROUTE_PING_INTERVAL_MS,
   AppointmentLocationEvent,
@@ -183,8 +182,8 @@ export function FieldTrackingProvider({ children }: { children: ReactNode }) {
     const previous = latestUserSample(stateRef.current, userId);
     if (!force && !shouldPersistRouteSample(previous, point)) return previous;
     const sample: RouteSample = { ...point, id: uid("route"), sessionId, userId, source, appointmentId: appointment?.id, accountId: appointment?.accountId };
-    setState((current) => ({ ...current, samples: retainRouteEvidence([sample, ...current.samples]).slice(0, MAX_ROUTE_SAMPLES) }));
-    stateRef.current = { ...stateRef.current, samples: retainRouteEvidence([sample, ...stateRef.current.samples]).slice(0, MAX_ROUTE_SAMPLES) };
+    setState((current) => ({ ...current, samples: retainRouteEvidence([sample, ...current.samples]) }));
+    stateRef.current = { ...stateRef.current, samples: retainRouteEvidence([sample, ...stateRef.current.samples]) };
     return sample;
   }, [ensureSession]);
 
