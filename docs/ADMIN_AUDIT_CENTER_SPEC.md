@@ -1,7 +1,7 @@
 # Momentum Administrator Audit Center
 
 ## Status and deployment boundary
-The audit is a read-only Administrator-only review under Administration. It does not correct punches, change wages, attribute misconduct, or modify GPS records. [PR #76](https://github.com/ataymia/momentum/pull/76) owns the existing ten-Phoenix-day field route retention and midnight job. Do not replace or duplicate those services. This PR requires CI, authenticated role smoke tests, and release-owner signoff before deployment.
+The audit is a read-only Administrator-only review under Administration. It does not correct punches, change wages, attribute misconduct, or modify GPS records. [PR #76](https://github.com/ataymia/momentum/pull/76) owns the existing field route retention and midnight job (extended to 40 Phoenix calendar days for monthly reviews on December 28, 2026). Do not replace or duplicate those services. This PR requires CI, authenticated role smoke tests, and release-owner signoff before deployment.
 
 ## Sitewide midnight clock-out
 `functions/src/workforce-retention.ts` runs at 00:01 America/Phoenix and iterates the Firestore `userDomains` documents. For **every employee role**, open prior-day punches are marked `clockOut: 23:59`, `clockOutAt` at midnight and a distinct `Automatically closed at Arizona midnight` note. The server audit retains the affected punch IDs. Closing a stale punch **does not verify hours worked**. Payroll holds unreviewed auto-closures for correction and review under the existing timekeeping workflow. The Admin Audit Center surfaces these exceptions across the selected people; it does not modify the closure.
@@ -26,10 +26,10 @@ The audit is a read-only Administrator-only review under Administration. It does
 ## Governance and audit limitations
 | Control | Rule |
 | --- | --- |
-| Frequency | Run weekly, compare week over week using the same date windows |
+| Frequency | Run weekly, compare week over week using the same date windows; export the prior month before day 9 of the following month |
 | Review owner | Director of Operations or authorized Administrator |
 | Underlying source of truth | Existing CRM, account, order, payment, HCM, timekeeping, and field-tracking records |
-| Data availability | Older GPS expires after ten Phoenix calendar days; timekeeping and CRM records have independent storage and retention |
+| Data availability | Older GPS expires after 40 Phoenix calendar days; timekeeping and CRM records have independent storage and retention |
 | Exclusions | Nonphysical interactions, samples, call notes, unverified inferred locations, CRM events outside period, unlinked visit-to-order conversion |
 | Gaming risk | Repeated visits, duplicate manually logged visits, renaming Quick Visit businesses, backdated records, and meaningless log entries can increase activity counts |
 | Audit method | Investigate unusual repetition with original interaction IDs and source timestamps; compare contact outcomes, account creation, settled orders, and field evidence where available |

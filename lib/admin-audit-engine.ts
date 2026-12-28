@@ -4,7 +4,7 @@ import type { CommerceState } from "./commerce-engine";
 import type { CrmState } from "./crm-engine";
 import type { FieldTrackingState } from "./location-tracking-engine";
 import { roleIsTracked } from "./location-tracking-engine";
-import { routeRetentionStart, routeDateWithinRetention } from "./route-retention";
+import { routeRetentionStart, retainRouteEvidence, ROUTE_RETENTION_DAYS } from "./route-retention";
 import { classifyGpsEvidence, type GpsEvidenceStatus } from "./gps-ping-audit";
 import type { WorkspaceData, TimeEntry } from "./types";
 
@@ -76,6 +76,7 @@ export function buildAdminAudit(
       (Date.parse(to + "T12:00:00-07:00") - Date.parse(from + "T12:00:00-07:00")) / 86400000 > 92)
     throw new Error("Choose a valid period of 93 days or less.");
   const selected = new Set(userIds);
+  const retainedSamples = retainRouteEvidence(tracking.samples,generatedAt);
   const people = data.users.filter(user => selected.has(user.id) && user.role !== "Customer");
   const paid = resolvedPaidOrderFacts(data, commerce);
   const cash = collectedCashFacts(data, commerce);
@@ -92,7 +93,7 @@ export function buildAdminAudit(
     const interactions = crm.interactions.filter(item => item.userId === user.id && inPeriod(dateOf(item.occurredAt), from, to));
     const legacyWork = data.activities.filter(item => item.userId === user.id && inPeriod(dateOf(item.at), from, to));
     const completed = data.appointments.filter(item => item.ownerId === user.id && item.completedAt && item.status === "Completed" && inPeriod(dateOf(item.completedAt), from, to));
-    const geo = tracking.samples.filter(item => item.userId === user.id && inPeriod(dateOf(item.at), from, to) && routeDateWithinRetention(dateOf(item.at),generatedAt));
+    const geo = retainedSamples.filter(item => item.userId === user.id && inPeriod(dateOf(item.at), from, to));
     const opened = data.accounts.filter(item => item.createdByUid === user.id && inPeriod(dateOf(item.createdAt), from, to));
     const userOrders = data.orders.filter(order => (order.creditedRepId ?? order.ownerId) === user.id && inPeriod(dateOf(order.placedAt), from, to));
     const paidPeriod = paid.filter(fact => fact.creditedUserId === user.id && inPeriod(fact.paidAt, from, to));
@@ -229,7 +230,7 @@ export function buildAdminAudit(
       "Owned-book ordering = currently owned locations with at least one eligible order placed during the period, divided by the currently owned locations.",
       "Net collected = payment allocations less settled refunds attributed to the rep and settled in the period. This differs from placed order value and can include payments for prior-period orders.",
       "Reordering account = rep-credited paid order with an earlier paid order for that location. Historical missing records can undercount reorders.",
-      "GPS is browser-sampled and retained separately for ten Arizona calendar days; dates before the retention window are unavailable, not zero-ping evidence. No pings in loaded history can also reflect sync or permissions. Missing points are not evidence an employee was inactive.",
+      "GPS is browser-sampled and retained separately for "+ROUTE_RETENTION_DAYS+" Arizona calendar days; dates before the retention window are unavailable, not zero-ping evidence. No pings in loaded history can also reflect sync or permissions. Missing points are not evidence an employee was inactive.",
       "Last work event uses attributed CRM/work actions, completed appointments and verified account creation. Order sales credit does not by itself prove who performed the order entry.",
       "All time differences compare existing timestamps, not verified hours worked. Review exceptions, travel, calls, off-platform work and payroll corrections before decisions.",
     ]};

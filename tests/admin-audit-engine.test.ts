@@ -182,7 +182,7 @@ test("GPS audit distinguishes missing loaded history from outside-retention date
  const recent=buildAdminAudit(baseData,crm,gps,commerce,from,to,["rep-1"],[],"2026-10-21T17:00:00Z");
  assert.equal(recent.days.find(d=>d.date===from)!.gpsEvidence,"recorded");
  assert.equal(recent.days.find(d=>d.date===to)!.gpsEvidence,"no-loaded-pings");
- const expired=buildAdminAudit(baseData,crm,gps,commerce,from,to,["rep-1"],[],"2026-11-01T17:00:00Z");
+ const expired=buildAdminAudit(baseData,crm,gps,commerce,from,to,["rep-1"],[],"2026-12-01T17:00:00Z");
  const day=expired.days.find(d=>d.date===from)!;
  assert.equal(day.gpsEvidence,"outside-retention");
  assert.ok(!day.flags.some(f=>f.reason.includes("No pings in loaded")));
@@ -209,4 +209,12 @@ test("GPS export includes selected pings, Phoenix dates and explicit blank statu
  assert.ok(csv.includes('"-112"'));
  assert.ok(!csv.includes("other-rep"));
  assert.ok(!csv.includes('"outside"'));
+});
+
+test("GPS history retains a full prior month at the next monthly review",()=>{
+ const rangeFrom="2026-10-01",rangeTo="2026-10-31";
+ const result=buildAdminAudit(baseData,crm,gps,commerce,rangeFrom,rangeTo,["rep-1"],[],"2026-11-09T17:00:00Z");
+ assert.equal(result.gpsRetentionStart,"2026-10-01");
+ assert.equal(result.days.find(d=>d.date===from)!.gpsEvidence,"recorded");
+ assert.equal(buildGpsPingExport(result,gps.samples).find(r=>r.record_type==="ping")?.sample_id,"gps-1");
 });
