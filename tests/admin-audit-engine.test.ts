@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildAdminAudit } from "../lib/admin-audit-engine";
 import { adminAuditPdf } from "../lib/admin-audit-pdf";
-import { buildGpsPingExport, GPS_PING_COLUMNS } from "../lib/gps-ping-audit";
+import { buildGpsPingExport, classifyGpsEvidence, gpsCountDisplay, GPS_PING_COLUMNS } from "../lib/gps-ping-audit";
 import { csvDocument } from "../lib/browser-export";
 import type { WorkspaceData } from "../lib/types";
 import type { CrmState } from "../lib/crm-engine";
@@ -217,4 +217,13 @@ test("GPS history retains a full prior month at the next monthly review",()=>{
  assert.equal(result.gpsRetentionStart,"2026-10-01");
  assert.equal(result.days.find(d=>d.date===from)!.gpsEvidence,"recorded");
  assert.equal(buildGpsPingExport(result,gps.samples).find(r=>r.record_type==="ping")?.sample_id,"gps-1");
+});
+
+test("extension does not turn old-policy missing history into a zero-ping day",()=>{
+ const snapshot="2026-12-28T17:00:00Z";
+ const status=classifyGpsEvidence("2026-12-04",0,snapshot,true);
+ assert.equal(status,"legacy-coverage-unverified");
+ assert.equal(gpsCountDisplay(status,0),"n/a");
+ assert.equal(classifyGpsEvidence("2026-12-04",3,snapshot,true),"recorded");
+ assert.equal(classifyGpsEvidence("2026-12-28",0,snapshot,true),"no-loaded-pings");
 });

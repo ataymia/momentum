@@ -230,7 +230,7 @@ export function buildAdminAudit(
       "Owned-book ordering = currently owned locations with at least one eligible order placed during the period, divided by the currently owned locations.",
       "Net collected = payment allocations less settled refunds attributed to the rep and settled in the period. This differs from placed order value and can include payments for prior-period orders.",
       "Reordering account = rep-credited paid order with an earlier paid order for that location. Historical missing records can undercount reorders.",
-      "GPS is browser-sampled and retained separately for "+ROUTE_RETENTION_DAYS+" Arizona calendar days; dates before the retention window are unavailable, not zero-ping evidence. No pings in loaded history can also reflect sync or permissions. Missing points are not evidence an employee was inactive.",
+      "GPS is browser-sampled and retained separately for "+ROUTE_RETENTION_DAYS+" Arizona calendar days; dates before the retention window are unavailable, not zero-ping evidence. Empty days prior to the December 28 extension may have been purged under the previous policy and are not scored as missing pings. No pings in loaded history can also reflect sync or permissions. Missing points are not evidence an employee was inactive.",
       "Last work event uses attributed CRM/work actions, completed appointments and verified account creation. Order sales credit does not by itself prove who performed the order entry.",
       "All time differences compare existing timestamps, not verified hours worked. Review exceptions, travel, calls, off-platform work and payroll corrections before decisions.",
     ]};

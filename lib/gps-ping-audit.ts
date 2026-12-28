@@ -3,18 +3,22 @@ import { routeRetentionStart } from "./route-retention";
 import type { AdminAuditReport } from "./admin-audit-engine";
 import type { RouteSample } from "./location-tracking-engine";
 
-export type GpsEvidenceStatus = "recorded" | "no-loaded-pings" | "outside-retention" | "not-tracked" | "future";
+export type GpsEvidenceStatus = "recorded" | "no-loaded-pings" | "outside-retention" | "legacy-coverage-unverified" | "not-tracked" | "future";
+// The approved extension is prospective; older empty records may have been purged under the prior policy.
+const RETENTION_EXTENSION_APPROVED_DATE = "2026-12-28";
 export function classifyGpsEvidence(date:string, count:number, reference:string, tracked:boolean):GpsEvidenceStatus {
   if(date>arizonaDateKey(reference))return "future";
   if(date<routeRetentionStart(reference))return tracked?"outside-retention":"not-tracked";
   if(count>0)return "recorded";
   if(!tracked)return "not-tracked";
+  if(arizonaDateKey(reference)>=RETENTION_EXTENSION_APPROVED_DATE&&date<RETENTION_EXTENSION_APPROVED_DATE)return "legacy-coverage-unverified";
   return "no-loaded-pings";
 }
 export function gpsEvidenceLabel(status:GpsEvidenceStatus):string {
   switch(status){
     case "recorded":return "Saved pings";
     case "outside-retention":return "Outside retention window";
+    case "legacy-coverage-unverified":return "Historical coverage unverified (prior retention policy)";
     case "no-loaded-pings":return "No pings in loaded history";
     case "not-tracked":return "Role not tracked";
     case "future":return "Future date";
