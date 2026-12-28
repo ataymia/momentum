@@ -1,4 +1,5 @@
 import type { AdminAuditReport, AuditDay, SalesAudit, VisitLocationAudit } from "./admin-audit-engine";
+import { gpsEvidenceLabel, gpsCountDisplay } from "./gps-ping-audit";
 
 const safe = (s: string) => s.normalize("NFKD").replace(/[^\x20-\x7e]/g, "?");
 const escapePdf = (s: string) => safe(s).replace(/[\\()]/g, "\\$&");
@@ -22,7 +23,8 @@ function dayLines(row: AuditDay):string[]{
     "  Last physical visit "+fmt(row.lastPhysicalVisit)+" | gap "+duration(row.visitToOutMinutes),
     "  Last work event     "+fmt(row.lastWorkEvent)+" | gap "+duration(row.workToOutMinutes),
     "  Last GPS ping       "+fmt(row.lastGps)+" | gap "+duration(row.gpsToOutMinutes),
-    "  Visits "+row.physicalVisits+" | unique locations "+row.distinctVisitedAccounts+" | GPS "+row.savedGpsPoints+" | orders placed "+row.placedOrders+" | fully paid "+row.fullyPaidOrders,
+    "  GPS coverage: "+gpsEvidenceLabel(row.gpsEvidence),
+    "  Visits "+row.physicalVisits+" | unique locations "+row.distinctVisitedAccounts+" | GPS "+gpsCountDisplay(row.gpsEvidence,row.savedGpsPoints)+" | orders placed "+row.placedOrders+" | fully paid "+row.fullyPaidOrders,
     ...(row.flags.length ? row.flags.flatMap(f=>wrap("  REVIEW ["+f.category+"] "+f.reason)) : ["  No programmed exception found for this date"]),
     "",
   ];
@@ -60,6 +62,7 @@ export function adminAuditPdf(report: AdminAuditReport): Blob {
     "ADMINISTRATOR AUDIT REVIEW | INTERNAL, RESTRICTED",
     "Period "+report.from+" to "+report.to+" | Generated "+report.generatedAt,
     "Employees "+report.reviewedEmployees+" | employee-days "+report.days.length+" | review signals "+alerts,
+    "GPS retention begins "+report.gpsRetentionStart+" (Phoenix); unavailable history is not a zero-ping day.",
     "",
     "SALES FUNNEL & CONVERSION SUMMARY",
     "",

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildAdminAudit } from "../lib/admin-audit-engine";
 import { adminAuditPdf } from "../lib/admin-audit-pdf";
+import { buildGpsPingExport, GPS_PING_COLUMNS } from "../lib/gps-ping-audit";
+import { csvDocument } from "../lib/browser-export";
 import type { WorkspaceData } from "../lib/types";
 import type { CrmState } from "../lib/crm-engine";
 import type { CommerceState } from "../lib/commerce-engine";
@@ -41,7 +43,7 @@ const commerce={version:1 as const,
  allocations:[{id:"allocation-1",paymentId:"payment-1",invoiceId:"inv-1",
    amount:240,createdAt:settledAt,createdBy:"finance-user"}],
  credits:[],refunds:[],notes:[]} as CommerceState;
-const audit=()=>buildAdminAudit(baseData,crm,gps,commerce,from,to,["rep-1"]);
+const audit=()=>buildAdminAudit(baseData,crm,gps,commerce,from,to,["rep-1"],[],"2026-10-21T17:00:00Z");
 
 test("flags scheduled Phoenix-midnight auto-close even with clockOut set",()=>{
  const report=audit(),day=report.days.find(row=>row.date===to)!;
@@ -174,4 +176,37 @@ test("date-only placedAt remains on the Phoenix business date",()=>{
  assert.equal(row.accountsSold,1);
  assert.equal(row.visitedAccountsThatOrdered,1);
  assert.equal(row.newAccountsThatOrdered,1);
+});
+
+test("GPS audit distinguishes missing loaded history from outside-retention dates",async()=>{
+ const recent=buildAdminAudit(baseData,crm,gps,commerce,from,to,["rep-1"],[],"2026-10-21T17:00:00Z");
+ assert.equal(recent.days.find(d=>d.date===from)!.gpsEvidence,"recorded");
+ assert.equal(recent.days.find(d=>d.date===to)!.gpsEvidence,"no-loaded-pings");
+ const expired=buildAdminAudit(baseData,crm,gps,commerce,from,to,["rep-1"],[],"2026-11-01T17:00:00Z");
+ const day=expired.days.find(d=>d.date===from)!;
+ assert.equal(day.gpsEvidence,"outside-retention");
+ assert.ok(!day.flags.some(f=>f.reason.includes("No pings in loaded")));
+ const bytes=await adminAuditPdf(expired).text();
+ assert.ok(bytes.includes("Outside retention window"));
+ assert.ok(bytes.includes("GPS n/a"));
+ assert.ok(!buildGpsPingExport(expired,gps.samples).some(row=>row.record_type==="ping"));
+});
+test("GPS export includes selected pings, Phoenix dates and explicit blank status rows",()=>{
+ const sample={...gps.samples[0],sessionId:"session-1",source:"Route" as const};
+ const extras=[{...sample,id:"other-rep",userId:"rep-2"},{...sample,id:"outside",at:"2026-10-21T07:05:00Z"}];
+ const result=buildAdminAudit(baseData,crm,{...gps,samples:[sample,...extras]},commerce,from,to,["rep-1"],[],"2026-10-21T17:00:00Z");
+ const rows=buildGpsPingExport(result,[sample,...extras]);
+ assert.equal(rows.length,2);
+ const ping=rows.find(r=>r.record_type==="ping")!;
+ assert.equal(ping.phoenix_date,from);
+ assert.equal(ping.phoenix_time,"15:00");
+ assert.equal(ping.longitude,-112);
+ assert.equal(ping.sample_id,"gps-1");
+ const empty=rows.find(r=>r.record_type==="day_status")!;
+ assert.equal(empty.phoenix_date,to);
+ assert.equal(empty.latitude,undefined);
+ const csv=csvDocument(rows,GPS_PING_COLUMNS);
+ assert.ok(csv.includes('"-112"'));
+ assert.ok(!csv.includes("other-rep"));
+ assert.ok(!csv.includes('"outside"'));
 });
