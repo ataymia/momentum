@@ -1,6 +1,6 @@
 {
   "approved": true,
-  "requestId": "crm-comments-hotfix-20261202-01",
+  "requestId": "gps-retention-40d-20261228-01",
   "target": "selected-functions",
-  "functionNames": "crmAccountComments"
+  "functionNames": "workforceMidnightAndRouteRetention"
 }
