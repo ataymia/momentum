@@ -2,6 +2,7 @@ import {
   invoicePaidAmount,
   type CommerceState,
 } from "./commerce-engine";
+import {isInternalTestOrder} from "./crm-account-lifecycle";
 import type {Order, WorkspaceData} from "./types";
 
 /**
@@ -23,6 +24,8 @@ export type CommissionBacklogEntry={
     |"Uncollected"
     |"Attribution review"
     |"Cancelled payment review"
+    |"Invoice identity review"
+    |"Order identity review"
     |"Collected; exclusions and payroll consumption unverified";
   eligibleSinceLaunch:true;
   /** Never render as authorized earnings or payable commissions. */
@@ -42,15 +45,29 @@ export function reviewSalesCommissionBacklog(
   data:WorkspaceData,
   commerce:CommerceState,
 ):CommissionBacklogEntry[]{
-  const invoiceByOrder=new Map(commerce.invoices.filter(inv=>inv.status!=="Void").map((inv)=>[inv.orderId,inv]));
-  return data.orders.filter((order)=>!(order as Order & {testOnly?:boolean}).testOnly).map((order)=>{
-    const invoice=invoiceByOrder.get(order.id);
+  const invoiceByOrder=new Map<string,CommerceState["invoices"]>();
+  for(const invoice of commerce.invoices){
+    if(invoice.status==="Void"||invoice.supersededByInvoiceId)continue;
+    const list=invoiceByOrder.get(invoice.orderId)??[];
+    list.push(invoice);invoiceByOrder.set(invoice.orderId,list);
+  }
+  const realOrders=data.orders.filter(order=>!isInternalTestOrder(order)&&order.status!=="Draft");
+  const counts=new Map<string,number>();
+  const keys=(order:Order)=>["id:"+order.id,order.number?"number:"+order.number.trim().toLowerCase():"",order.sourceIntakeId?"intake:"+order.sourceIntakeId:""].filter(Boolean);
+  for(const order of realOrders)if(order.status!=="Cancelled")for(const key of keys(order))counts.set(key,(counts.get(key)??0)+1);
+  const seen=new Set<string>();
+  return realOrders.filter(order=>{if(seen.has(order.id))return false;seen.add(order.id);return true;}).map((order)=>{
+    const candidates=invoiceByOrder.get(order.id)??[];
+    const ambiguousInvoice=candidates.length>1||candidates.some(inv=>inv.accountId!==order.accountId);
+    const ambiguousOrder=keys(order).some(key=>(counts.get(key)??0)>1);
+    const invoice=!ambiguousInvoice&&!ambiguousOrder?candidates[0]:undefined;
     const repId=eligibleRep(data,order);
     // Only actually cleared payment allocations less settled refunds are counted.
     // Applied credit memos are not cash collected.
     const paidEvidence=invoice?cents(invoicePaidAmount(commerce,invoice.id)):0;
     const reviewStatus:CommissionBacklogEntry["reviewStatus"]=
       order.status==="Cancelled"?"Cancelled payment review":
+        ambiguousOrder?"Order identity review":ambiguousInvoice?"Invoice identity review":
         !invoice?"Missing invoice":
           !repId?"Attribution review":
             paidEvidence===0?"Uncollected":

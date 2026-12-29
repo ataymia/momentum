@@ -12,9 +12,9 @@ import {canAccessPage,canStartAccountOrder} from "../../lib/access";
 import {accountOrderPath} from "../../lib/navigation-route-contract";
 import {useInventoryLedger} from "../../lib/inventory-ledger-context";
 import {nodeLotBalance,reservedQuantity,warehouseAvailable,warehouseNodeId} from "../../lib/inventory-ledger";
-import {evaluateSalesRepAccountBonuses,type BonusMilestoneStatus} from "../../lib/bonus-engine";
+import {evaluateSalesRepAccountBonuses,orderQualifyingPaidDate,type BonusMilestoneStatus} from "../../lib/bonus-engine";
 import {accountBonusProgress,type BonusProgressSort,type BonusProgressDirection} from "../../lib/bonus-progress";
-import {acquisitionBonusHeldAccountIds} from "../../lib/acquisition-bonus-consolidation";
+import {acquisitionBonusConsolidationHolds,acquisitionBonusHeldAccountIds} from "../../lib/acquisition-bonus-consolidation";
 import { useWorkspace } from "../../lib/workspace-context";
 import {useRuntimeMode} from "../../lib/runtime-mode";
 import {useFirebaseSessionOptional} from "../../lib/firebase-session-context";
@@ -85,6 +85,8 @@ import {CustomerConnectedPortal} from "./customer-connected-portal";
 import {WorkExceptionsExperience,CompletedWorkExperience} from "./work-review-experience";
 import {DealsDirectory,DealEditor} from "./crm-deals-experience";
 import {CrmContactsDirectory,CrmContactEditor} from "./crm-contacts-experience";
+import {CrmCustomersDirectory} from "./crm-customers-directory";
+import {accountLifecycleIndex,accountLifecycle,CRM_ACCOUNT_STAGES,commercialOrderCases} from "../../lib/crm-account-lifecycle";
 import {CrmUnclaimedDirectory} from "./crm-unclaimed-directory";
 import {useCrm} from "../../lib/crm-context";
 import {sortAccountsDirectory,type AccountDirectorySort} from "../../lib/crm-directory-sort";
@@ -126,17 +128,18 @@ function AccountsDirectory({leadMode=false}:{leadMode?:boolean}){
   const [followupAsOf,setFollowupAsOf]=useState(()=>new Date().toLocaleDateString("en-CA"));
   const [followupBucket,setFollowupBucket]=useState<"all"|"overdue"|"today"|"upcoming"|"unscheduled">("all");
   const names=useMemo(()=>new Map(data.users.map(u=>[u.id,u.name])),[data.users]);
+  const lifecycle=useMemo(()=>accountLifecycleIndex(scope.orders),[scope.orders]);
   const records=useMemo(()=>sortAccountsDirectory(assigned
     .filter(a=>repFilter==="all"||a.ownerId===repFilter)
-    .filter(a=>stageFilter==="all"||a.stage===stageFilter)
+    .filter(a=>stageFilter==="all"||accountLifecycle(lifecycle,a.id).stage===stageFilter)
     .filter(a=>(!fromDate||a.nextActionDate>=fromDate)&&(!throughDate||a.nextActionDate<=throughDate))
     .filter(a=>[a.name,a.location,a.contactName,a.postalCode,a.email,names.get(a.ownerId)].join(" ").toLowerCase().includes(query.trim().toLowerCase())),
-    sort,ascending,names),[assigned,leadMode,repFilter,stageFilter,fromDate,throughDate,query,sort,ascending,names]);
+    sort,ascending,names,id=>accountLifecycle(lifecycle,id).stage),[assigned,leadMode,repFilter,stageFilter,fromDate,throughDate,query,sort,ascending,names,lifecycle]);
   const selectSort=(field:AccountsSortField)=>{if(sort===field)setAscending(v=>!v);else{setSort(field);setAscending(true);}};
   const header=(field:AccountsSortField,label:string)=><button type="button" aria-label={"Sort by "+label} aria-pressed={sort===field} onClick={()=>selectSort(field)}>{label} <ArrowUpDown size={14}/>{sort===field?<span className="prototype-sort-indicator" aria-hidden="true">{ascending?" ↑":" ↓"}</span>:null}</button>;
   const repIds=[...new Set(assigned.map(a=>a.ownerId).filter(Boolean))].sort((a,b)=>(names.get(a)??"").localeCompare(names.get(b)??""));
-  const stages=[...new Set(assigned.map(a=>a.stage))].sort();
-  return <div><Heading title={leadMode?"Leads":"Accounts & Customers"} description={leadMode?"All accessible leads in one list. Open any lead to see its current stage, next step and full history.":"Searchable, filtered and sortable business locations. Open any record for its linked customer profile."}/>
+  const stages=CRM_ACCOUNT_STAGES;
+  return <div><Heading title={leadMode?"Leads":"Accounts"} description={leadMode?"All accessible leads in one list. Open any lead to see its current stage, next step and full history.":"Searchable, filtered and sortable business locations. Open any record for its linked customer profile."}/>
   {leadMode&&<CrmLeadCreator/>}
   {["Administrator","Sales Manager","Sales Representative"].includes(currentUser?.role??"")&&<div className="prototype-controls"><OpenLink to="/crm/unclaimed">Browse unclaimed CRM</OpenLink></div>}
   <section className="prototype-panel">
@@ -148,7 +151,7 @@ function AccountsDirectory({leadMode=false}:{leadMode?:boolean}){
         <option value="all">All stages</option>{stages.map(v=><option key={v} value={v}>{v}</option>)}</select></label>}
       <label>Next action from <input type="date" aria-label="Next action from date" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label>
       <label>Through <input type="date" aria-label="Next action through date" value={throughDate} onChange={e=>setThroughDate(e.target.value)}/></label>
-      <button type="button" disabled={!records.length} onClick={()=>downloadCsv(leadMode?"momentum-visible-leads.csv":"momentum-visible-accounts.csv",accountExportRows(records,names),accountExportColumns)}>Download filtered {leadMode?"leads":"accounts"} CSV</button>
+      <button type="button" disabled={!records.length} onClick={()=>downloadCsv(leadMode?"momentum-visible-leads.csv":"momentum-visible-accounts.csv",accountExportRows(records,names,id=>accountLifecycle(lifecycle,id).stage),accountExportColumns)}>Download filtered {leadMode?"leads":"accounts"} CSV</button>
     </div>
     {leadMode&&<nav className="prototype-controls" aria-label="Lead views">
       <button type="button" aria-pressed={leadView==="table"} onClick={()=>setLeadView("table")}>All leads</button>
@@ -189,7 +192,7 @@ function AccountsDirectory({leadMode=false}:{leadMode?:boolean}){
     <div className="prototype-table-scroll"><table className="prototype-table"><thead><tr>
       <th aria-sort={sort==="name"?(ascending?"ascending":"descending"):"none"}>{header("name","Business")}</th><th aria-sort={sort==="location"?(ascending?"ascending":"descending"):"none"}>{header("location","Location")}</th><th aria-sort={sort==="contactName"?(ascending?"ascending":"descending"):"none"}>{header("contactName","Contact")}</th>{!leadMode&&<th aria-sort={sort==="stage"?(ascending?"ascending":"descending"):"none"}>{header("stage","Stage")}</th>}<th aria-sort={sort==="postalCode"?(ascending?"ascending":"descending"):"none"}>{header("postalCode","ZIP")}</th><th aria-sort={sort==="ownerId"?(ascending?"ascending":"descending"):"none"}>{header("ownerId","Assigned rep")}</th><th aria-sort={sort==="nextActionDate"?(ascending?"ascending":"descending"):"none"}>{header("nextActionDate","Next action")}</th>
     </tr></thead><tbody>{records.map(a=><tr key={a.id}>
-      <td><OpenLink to={(leadMode?"/crm/leads/":"/sales/customers/")+encodeURIComponent(a.id)}>{a.name}</OpenLink></td><td>{a.location}</td><td>{a.contactName||"Unrecorded"}</td>{!leadMode&&<td>{a.stage}</td>}<td>{a.postalCode||"Unrecorded"}</td><td>{names.get(a.ownerId)??"Unassigned"}</td><td>{a.nextActionDate||"None"}</td>
+      <td><OpenLink to={(leadMode?"/crm/leads/":"/sales/customers/")+encodeURIComponent(a.id)}>{a.name}</OpenLink></td><td>{a.location}</td><td>{a.contactName||"Unrecorded"}</td>{!leadMode&&<td>{accountLifecycle(lifecycle,a.id).stage}</td>}<td>{a.postalCode||"Unrecorded"}</td><td>{names.get(a.ownerId)??"Unassigned"}</td><td>{a.nextActionDate||"None"}</td>
     </tr>)}</tbody></table></div>{!records.length&&<Empty>No matching business records.</Empty>}
     </>}
     <p className="prototype-note">{records.length} matching records. Sorting and filters affect your view only, not account ownership or history.</p>
@@ -268,7 +271,7 @@ function LeadRecord({id}:{id:string}){
   const orders=scope.orders.filter(o=>o.accountId===id&&!o.testOnly&&[o.number,o.status].join(" ").toLowerCase().includes(orderQuery.trim().toLowerCase()))
     .sort((a,b)=>b.placedAt.localeCompare(a.placedAt)||a.id.localeCompare(b.id));
   return <div><Heading title={account.name} description="Lead qualification and follow-up record" back="/crm/leads"/>
-    <div className="prototype-metrics"><div><small>Pipeline stage</small><strong>{account.stage}</strong></div><div><small>Next action</small><strong>{account.nextActionDate||"Not scheduled"}</strong></div><div><small>Assigned representative</small><strong>{rep?.name||"Unassigned"}</strong></div></div>
+    <div className="prototype-metrics"><div><small>Lead qualification</small><strong>{account.stage}</strong></div><div><small>Next action</small><strong>{account.nextActionDate||"Not scheduled"}</strong></div><div><small>Assigned representative</small><strong>{rep?.name||"Unassigned"}</strong></div></div>
     <div className="prototype-columns"><section className="prototype-panel"><h2>Business and contact</h2>
       <dl className="prototype-facts"><div><dt>Location</dt><dd>{account.location}</dd></div><div><dt>ZIP</dt><dd>{account.postalCode||"Not recorded"}</dd></div><div><dt>Contact</dt><dd>{account.contactName||"Not recorded"}</dd></div><div><dt>Email</dt><dd>{account.email||"Not recorded"}</dd></div><div><dt>Phone</dt><dd>{account.phone||"Not recorded"}</dd></div></dl>
       <div className="prototype-controls"><OpenLink to={"/sales/customers/"+encodeURIComponent(id)}>Customer account</OpenLink>{account.contactName&&<OpenLink to={"/crm/contacts/"+encodeURIComponent(id)}>Contact detail</OpenLink>}</div>
@@ -454,7 +457,7 @@ function CustomerRecord({id,section}:{id:string;section:string}){
     {tab==="overview"&&<div className="prototype-columns"><section className="prototype-panel"><h2>Contact & billing details</h2>
       <dl className="prototype-facts"><div><dt>Primary contact</dt><dd>{loc.contactName||"Not recorded"}</dd></div><div><dt>Email</dt><dd>{loc.email||"Not recorded"}</dd></div><div><dt>Phone</dt><dd>{loc.phone||"Not recorded"}</dd></div>
       <div><dt>Billing address / location</dt><dd>{loc.streetAddress??""} {loc.location} {loc.postalCode??""}</dd></div>
-      <div><dt>Terms</dt><dd>{parent?.paymentTerms??"Not recorded"}</dd></div><div><dt>Account owner</dt><dd>{data.users.find(u=>u.id===loc.ownerId)?.name??"Unassigned"}</dd></div>
+      <div><dt>Stage</dt><dd>{accountLifecycle(accountLifecycleIndex(scope.orders),loc.id).stage}</dd></div><div><dt>Terms</dt><dd>{parent?.paymentTerms??"Not recorded"}</dd></div><div><dt>Account owner</dt><dd>{data.users.find(u=>u.id===loc.ownerId)?.name??"Unassigned"}</dd></div>
       </dl></section><section className="prototype-panel"><h2>Account activity</h2>
       <div className="prototype-tiles"><div><small>Accessible locations</small><strong>{locations.length}</strong></div><div><small>Sales orders on record</small><strong>{orders.length}</strong></div></div>
       <h3>Recent activity</h3>{activities.slice(0,8).map(a=><p className="prototype-activity" key={a.id}><strong>{a.title}</strong><span>{a.at.slice(0,10)} • {a.detail}</span></p>)}
@@ -580,7 +583,7 @@ function CalendarPreview({meetingsOnly}:{meetingsOnly:boolean}){
   </div>;
 }
 function IncentivePreview(){
-  const {scope,data}=useWorkspace();
+  const {scope,data,currentUser}=useWorkspace();
   const [query,setQuery]=useState("");
   const [repFilter,setRepFilter]=useState("all");
   const [statusFilter,setStatusFilter]=useState("all");
@@ -589,11 +592,13 @@ function IncentivePreview(){
   const names=useMemo(()=>new Map(data.users.map(u=>[u.id,u.name])),[data.users]);
   const accounts=useMemo(()=>new Map(scope.accounts.map(a=>[a.id,a])),[scope.accounts]);
   const allowedIds=useMemo(()=>new Set(scope.accounts.map(a=>a.id)),[scope.accounts]);
-  // Calculate per PHYSICAL location, never aggregate unrelated store orders into
-  // a single 40-case milestone merely because the stores share a billing parent.
+  // Same verified parent and building share one forward acquisition award.
+  // Distinct buildings and unrelated tenants retain independent source records.
   const signals=useMemo(()=>evaluateSalesRepAccountBonuses(data)
-    .filter(signal=>allowedIds.has(signal.accountId)),[data,allowedIds]);
+    .filter(signal=>allowedIds.has(signal.accountId)&&(!signal.linkedAccountIds||signal.linkedAccountIds.every(id=>allowedIds.has(id)))),[data,allowedIds]);
   const held=useMemo(()=>acquisitionBonusHeldAccountIds(data),[data]);
+  const holds=useMemo(()=>currentUser?.role==="Administrator"?acquisitionBonusConsolidationHolds(data):[],[data,currentUser?.role]);
+  const evidenceById=useMemo(()=>new Map(scope.orders.map(order=>[order.id,order])),[scope.orders]);
   const rows=useMemo(()=>accountBonusProgress(signals,{
     repId:repFilter,
     status:statusFilter==="all"?undefined:statusFilter as BonusMilestoneStatus,
@@ -604,7 +609,7 @@ function IncentivePreview(){
   const reps=[...new Set(signals.map(s=>s.repId))].sort((a,b)=>(names.get(a)??a).localeCompare(names.get(b)??b));
   const header=(label:string,key:BonusProgressSort)=><button type="button" aria-label={"Sort incentives by "+label}
     onClick={()=>{if(sort===key)setDirection(v=>v==="asc"?"desc":"asc");else{setSort(key);setDirection("asc");}}}>{label} <ArrowUpDown size={14}/></button>;
-  return <div><Heading title="Sales incentives" description="Separate 10-case opening and 40-case sustained milestones per physical customer location, with continuous settled-case progress toward 40."/>
+  return <div><Heading title="Sales incentives" description="10-case opening and 40-case sustained milestones, with one award per verified acquisition building for new sales."/>
     <section className="prototype-panel" aria-label="Acquisition bonus progress">
       <p className="prototype-note">Tracking only, not payroll authorization. A 10-case opening qualifies for the first approved milestone after verified settlement. The 40-case milestone includes the opening cases and additional qualifying paid cases inside the 90-day window. There is no 20-case bonus.</p>
       <div className="prototype-controls">
@@ -616,21 +621,25 @@ function IncentivePreview(){
         <label>Sort <select aria-label="Sort incentive records" value={sort} onChange={e=>setSort(e.target.value as BonusProgressSort)}><option value="remaining">Cases remaining</option><option value="cases">Settled cases</option><option value="account">Account</option><option value="representative">Historical representative</option><option value="deadline">Window deadline</option></select></label>
         <button type="button" onClick={()=>setDirection(v=>v==="asc"?"desc":"asc")}>Order: {direction==="asc"?"ascending":"descending"}</button>
       </div>
-      <p role="status" className="prototype-note">{rows.length} matching store location{rows.length===1?"":"s"}, each with independent bonus evidence and historical attribution.</p>
+      <p role="status" className="prototype-note">{rows.length} matching store location{rows.length===1?"":"s"}, acquisition groups with order evidence and historical attribution.</p>
       <div className="prototype-table-scroll"><table className="prototype-table"><thead><tr>
-        <th>{header("Account","account")}</th><th>{header("Credited rep","representative")}</th><th>{header("Paid cases","cases")}</th><th>{header("Remaining","remaining")}</th><th>Progress to 40</th><th>Opening / sustained</th><th>{header("Deadline","deadline")}</th><th>Record</th>
+        <th>{header("Account","account")}</th><th>{header("Credited rep","representative")}</th><th>{header("Paid cases","cases")}</th><th>{header("Remaining","remaining")}</th><th>Progress to 40</th><th>Opening / sustained</th><th>{header("Deadline","deadline")}</th><th>Order evidence / record</th>
       </tr></thead><tbody>{rows.map(row=>{
         const account=accounts.get(row.accountId);
         const blocked=held.has(row.accountId);
+        const linked=row.opening.linkedAccountIds??[row.accountId];
+        const evidenceIds=[...new Set([...row.opening.evidenceOrderIds,...row.sustained.evidenceOrderIds])];
         return <tr key={row.accountId}>
-          <td>{account?.locationName??account?.name??row.accountId}<small className="prototype-description">{account?.streetAddress??account?.location??"Address unrecorded"}</small></td>
+          <td>{account?.locationName??account?.name??row.accountId}<small className="prototype-description">{account?.streetAddress??account?.location??"Address unrecorded"}</small>{linked.length>1&&<small className="prototype-description">Combined {linked.length} linked locations: {linked.map(id=>accounts.get(id)?.name??id).join(", ")}</small>}</td>
           <td>{names.get(row.repId)??"Unverified"}</td><td>{row.settledCases}</td><td>{row.remainingCases}</td>
           <td><div role="progressbar" aria-label={"40-case paid progress for "+(account?.name??row.accountId)} aria-valuemin={0} aria-valuemax={40} aria-valuenow={Math.min(40,row.settledCases)} className="prototype-progress"><div style={{width:row.percent+"%"}}/></div><small>{row.settledCases}/40 paid cases</small></td>
-          <td>{row.opening.status} / {row.sustained.status}{blocked&&<small className="prototype-description" role="alert">Payout hold: duplicate acquisition evidence needs administrator review</small>}</td>
-          <td>{row.windowEnd??"Not started"}</td><td><OpenLink to={"/sales/customers/"+encodeURIComponent(row.accountId)}>Open account</OpenLink></td>
+          <td>{row.opening.status} / {row.sustained.status}<small className="prototype-description">Opening: {row.opening.observedCases}/10 cases · {row.opening.earnedDate??"Not earned"}; sustained earned: {row.sustained.earnedDate??"Not earned"}</small>{blocked&&<small className="prototype-description" role="alert">Payout hold: duplicate acquisition evidence needs administrator review</small>}</td>
+          <td>{row.windowEnd??"Not started"}</td><td><OpenLink to={"/sales/customers/"+encodeURIComponent(row.accountId)}>Open account</OpenLink>
+            <details><summary>Review {evidenceIds.length} source orders</summary>{evidenceIds.map(id=>{const order=evidenceById.get(id);return order?<p key={id}><OpenLink to={"/sales/orders/"+encodeURIComponent(id)}>{order.number}</OpenLink> · {accounts.get(order.accountId)?.name??"Linked account"} · {commercialOrderCases(order)} cases · placed {order.placedAt.slice(0,10)} · {orderQualifyingPaidDate(data,order)??"Settlement not verified"}{row.opening.evidenceOrderIds.includes(id)?" · Opening order":""}</p>:<p key={id}>Source order unavailable in scope.</p>;})}</details></td>
         </tr>;
       })}</tbody></table></div>
       {!rows.length&&<Empty>No incentive records match those filters.</Empty>}
+      {currentUser?.role==="Administrator"&&<section className="prototype-panel"><h2>Acquisition identity review</h2><p className="prototype-note">Suspected duplicate orders, building or legal identities are excluded from new payroll until resolved. No account is automatically merged.</p><OpenLink to="/admin/accounts">Review account consolidation</OpenLink>{holds.length?<div className="prototype-table-scroll"><table className="prototype-table"><thead><tr><th>Accounts</th><th>Reason</th><th>Evidence</th></tr></thead><tbody>{holds.map((hold,index)=><tr key={index}><td>{[...new Set(hold.accountIds)].map(id=><p key={id}><OpenLink to={"/sales/customers/"+encodeURIComponent(id)}>{accounts.get(id)?.name??id}</OpenLink></p>)}</td><td>{hold.reason}</td><td>{hold.evidence}</td></tr>)}</tbody></table></div>:<p>No duplicate acquisition signals detected.</p>}</section>}
       <p className="prototype-note">Account identity, historical representative credit, plan eligibility, genuine cleared funds, prior payouts and possible consolidation duplicates must be reviewed before issuing pay. The display cannot approve or create a payment.</p>
     </section>
   </div>;
@@ -1007,6 +1016,7 @@ export function PrototypeOperationsHub(){
   if(path==="/commerce/customer-portal")return <CustomerPortalAdminOverview/>;
   if(path==="/commerce/price-books")return <PriceBooksDirectory/>;
   if(path==="/sales/customers")return <AccountsDirectory/>;
+  if(path==="/crm/customers")return <CrmCustomersDirectory/>;
   if(segments[0]==="crm"&&segments[1]==="leads"&&segments[2])return <LeadRecord id={decodeURIComponent(segments[2])}/>;
   if(path==="/crm/leads")return <AccountsDirectory leadMode/>;
   if(path==="/crm/unclaimed")return <CrmUnclaimedDirectory/>;

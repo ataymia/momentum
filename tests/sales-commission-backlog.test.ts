@@ -61,3 +61,23 @@ test("reversed collection and settled refund cannot create a payable commission"
   assert.equal(old.collectedEvidenceCents,0);
   assert.equal(old.payableCents,0);
 });
+
+test("ambiguous or wrong-account active invoices never become commission evidence",()=>{
+ const colliding={...commerce,invoices:[...commerce.invoices,{...commerce.invoices[0],id:"duplicate"}]};
+ const old=reviewSalesCommissionBacklog(data,colliding).find(row=>row.orderId==="old")!;
+ assert.equal(old.reviewStatus,"Invoice identity review");
+ assert.equal(old.collectedEvidenceCents,0);
+ const wrong={...commerce,invoices:commerce.invoices.map(i=>i.orderId==="old"?{...i,accountId:"foreign"}:i)};
+ assert.equal(reviewSalesCommissionBacklog(data,wrong).find(row=>row.orderId==="old")?.reviewStatus,"Invoice identity review");
+});
+test("superseded invoices, drafts, test drinks and duplicate submitted order identities cannot inflate commission review",()=>{
+ const duplicate={...data.orders[0],id:"duplicate"};
+ const draft={...data.orders[0],id:"draft",number:"draft",status:"Draft" as const};
+ const qa={...data.orders[0],id:"qa",number:"qa",product:"Test Drink 2"};
+ const rows=reviewSalesCommissionBacklog({...data,orders:[...data.orders,duplicate,draft,qa]},commerce);
+ assert.equal(rows.find(r=>r.orderId==="old")?.reviewStatus,"Order identity review");
+ assert.equal(rows.find(r=>r.orderId==="old")?.collectedEvidenceCents,0);
+ assert.ok(!rows.some(r=>r.orderId==="draft"||r.orderId==="qa"));
+ const superseded={...commerce,invoices:[...commerce.invoices,{...commerce.invoices[0],id:"prior",supersededByInvoiceId:"inv-old"}]};
+ assert.equal(reviewSalesCommissionBacklog(data,superseded).find(r=>r.orderId==="old")?.collectedEvidenceCents,12000);
+});

@@ -44,10 +44,8 @@ test("delivery-driver independent shell and canonical viewport are preserved",()
 
 test("CRM mobile filters omit unverified stage queues without modifying account records",()=>{
   const accounts=read("components/pages/accounts.tsx");
-  assert.match(accounts,/const stages=\["All","Prospect","Opening order"\] as const/);
-  assert.match(accounts,/stageFilterDisplay=\(stage:/);
-  assert.match(accounts,/"Prospects":"Open accounts"/);
-  assert.match(accounts,/isOpenCommercialAccount\(account,orderedAccountIds\)/);
+  assert.match(accounts,/const stages=\["All",\.\.\.CRM_ACCOUNT_STAGES\] as const/);
+  assert.match(accounts,/accountLifecycle\(lifecycle,account.id\).stage===stage/);
   assert.doesNotMatch(accounts,/stages=\["All","Prospect","Qualified"/);
 });
 

@@ -10,6 +10,7 @@ import {createConnectedCrmAccount} from "../../lib/firebase-crm-account-creation
 import {saveConnectedCustomerContacts,type ConnectedCustomerContactPatch} from "../../lib/firebase-customer-contact";
 import {momentumStorage} from "../../lib/persistence";
 import {useRuntimeMode} from "../../lib/runtime-mode";
+import {accountLifecycle,accountLifecycleIndex} from "../../lib/crm-account-lifecycle";
 import {useWorkspace} from "../../lib/workspace-context";
 
 const initialDraft:LeadCreateDraft={
@@ -207,7 +208,7 @@ export function CrmAccountSetup(){
         {account&&<button type="button" className="prototype-link" onClick={()=>navigateToRoute("/sales/customers/"+encodeURIComponent(account.id))}>Open customer profile</button>}
       </div>
       {!customer||!account?<div className="prototype-empty">Select an account that is linked to an existing customer. No billing identity will be invented.</div>:<>
-        <div className="prototype-metrics"><div><small>Parent business</small><strong>{customer.name}</strong></div><div><small>Account stage</small><strong>{account.stage}</strong></div><div><small>Payment terms</small><strong>{customer.paymentTerms??"COD"}</strong></div></div>
+        <div className="prototype-metrics"><div><small>Parent business</small><strong>{customer.name}</strong></div><div><small>Account stage</small><strong>{accountLifecycle(accountLifecycleIndex(scope.orders),account.id).stage}</strong></div><div><small>Payment terms</small><strong>{customer.paymentTerms??"COD"}</strong></div></div>
         {!canEditContacts&&<p role="status" className="prototype-note">Connected account setup requires authorized customer leadership access. Tax, credit and verified-document changes remain protected.</p>}
         <form key={customer.id+"-"+account.id+"-"+(customer.contactRevision??0)} aria-label="Customer account setup" onSubmit={submit}>
           <div className="prototype-columns">

@@ -127,7 +127,7 @@ export function OnboardingPortal() {
 
       <section className="onboarding-panel onboarding-panel--wide"><header><UserRoundCheck size={19}/><div><h2>Five-minute CRM walkthrough</h2><p>After an Administrator enables your role-scoped access, use this sequence for your first real account. Menu visibility depends on your assigned permissions.</p></div></header>
         <div className="onboarding-document-list">
-          <article><div><strong>1 · Find the account</strong><small>Sales &amp; CRM → Leads or Accounts / Customers. Search existing businesses before creating a lead to avoid duplicates.</small></div></article>
+          <article><div><strong>1 · Find the account</strong><small>Sales &amp; CRM → Leads, Accounts or Customers. Search existing businesses before creating a lead to avoid duplicates.</small></div></article>
           <article><div><strong>2 · Record a legitimate visit</strong><small>Sales &amp; CRM → Quick Visits. Record a physical visit only if it happened. Identify the business, outcome, factual notes and a dated follow-up.</small></div></article>
           <article><div><strong>3 · Move the opportunity forward</strong><small>Review the customer record and assigned owner. Record the next action. Escalate pricing, territory or missing permission issues instead of guessing.</small></div></article>
           <article><div><strong>4 · Check orders and reorders</strong><small>Sales &amp; CRM → Sales Orders. An order entered is not necessarily paid or delivered. Follow the approved fulfillment and payment process, then schedule reorder follow-up.</small></div></article>

@@ -8,7 +8,7 @@ test("breadcrumbs show real group, parent and leaf for personal account",()=>{
 });
 test("CRM customer transactions retain linked account hierarchy",()=>{
  assert.deepEqual(breadcrumbsForRoute("/sales/customers/store-1/transactions"),[
-  {label:"Sales & CRM"},{label:"Accounts / Customers",path:"/sales/customers"},
+  {label:"Sales & CRM"},{label:"Accounts",path:"/sales/customers"},
   {label:"Customer details",path:"/sales/customers/store-1"},{label:"Transactions"},
  ]);
 });

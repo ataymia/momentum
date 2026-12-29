@@ -8,6 +8,7 @@ import {useFirebaseSessionOptional} from "../../lib/firebase-session-context";
 import {changeConnectedCrmLead} from "../../lib/firebase-crm-lead";
 import {momentumStorage} from "../../lib/persistence";
 import {navigateToRoute} from "../../lib/navigation-store";
+import {accountLifecycle,accountLifecycleIndex} from "../../lib/crm-account-lifecycle";
 import type {Account} from "../../lib/types";
 
 const pageSize=50;
@@ -20,6 +21,8 @@ export function CrmUnclaimedDirectory(){
   const {isDemo}=useRuntimeMode();
   const firebase=useFirebaseSessionOptional();
   const [view,setView]=useState<View>("leads"),[query,setQuery]=useState(""),[page,setPage]=useState(1);
+  const [sort,setSort]=useState<"name"|"cases"|"orders">("name"),[ascending,setAscending]=useState(true);
+  const lifecycle=useMemo(()=>accountLifecycleIndex(scope.orders),[scope.orders]);
   const [busy,setBusy]=useState(""),[notice,setNotice]=useState("");
   const requests=useRef(new Map<string,string>());
   const pool=useMemo(()=>scope.accounts.filter(a=>!a.ownerId),[scope.accounts]);
@@ -39,14 +42,14 @@ export function CrmUnclaimedDirectory(){
   },[pool,crm.contacts]);
   const records=useMemo(()=>{
     const q=query.trim().toLowerCase();
-    return pool.filter(a=>(view!=="leads"||leadStage(a))&&(view!=="contacts"||Boolean(contacts.get(a.id)?.length))&&
+    return pool.filter(a=>(view!=="leads"||(leadStage(a)&&accountLifecycle(lifecycle,a.id).stage==="Prospect"))&&(view!=="contacts"||Boolean(contacts.get(a.id)?.length))&&
       (!q||[a.name,a.locationName,a.location,a.streetAddress,a.postalCode,a.phone,a.email,...(contacts.get(a.id)??[])].join(" ").toLowerCase().includes(q)))
-      .sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:"base"})||a.id.localeCompare(b.id));
-  },[pool,contacts,view,query]);
+      .sort((a,b)=>(ascending?1:-1)*((sort==="cases"?accountLifecycle(lifecycle,a.id).totalCases-accountLifecycle(lifecycle,b.id).totalCases:sort==="orders"?accountLifecycle(lifecycle,a.id).orderCount-accountLifecycle(lifecycle,b.id).orderCount:a.name.localeCompare(b.name,undefined,{sensitivity:"base"}))||a.id.localeCompare(b.id)));
+  },[pool,contacts,view,query,sort,ascending,lifecycle]);
   const totalPages=Math.max(1,Math.ceil(records.length/pageSize)),currentPage=Math.min(page,totalPages);
   const visible=records.slice((currentPage-1)*pageSize,currentPage*pageSize);
   const claim=async(account:Account)=>{
-    if(busy||!currentUser||!canClaimUnassignedProspect(currentUser,account))return;
+    if(busy||!currentUser||accountLifecycle(lifecycle,account.id).stage!=="Prospect"||!canClaimUnassignedProspect(currentUser,account))return;
     setBusy(account.id);setNotice("");
     try{
       if(isDemo&&momentumStorage.mode()==="local"){
@@ -81,13 +84,13 @@ export function CrmUnclaimedDirectory(){
         <button type="button" onClick={()=>{setQuery("");setPage(1);}}>Clear search</button></div>
       <p className="prototype-note">{records.length.toLocaleString()} matching business locations · Page {currentPage} of {totalPages}</p>
       {notice&&<p role="status">{notice}</p>}
-      <div className="prototype-table-scroll"><table className="prototype-table"><thead><tr><th>Business</th><th>Location</th><th>Contacts</th><th>Stage</th><th>Assignment</th></tr></thead>
+      <div className="prototype-table-scroll"><table className="prototype-table"><thead><tr><th><button type="button" onClick={()=>{if(sort==="name")setAscending(v=>!v);else{setSort("name");setAscending(true);}setPage(1);}}>Business</button></th><th>Location</th><th>Contacts</th><th>Stage</th><th><button type="button" onClick={()=>{if(sort==="orders")setAscending(v=>!v);else{setSort("orders");setAscending(false);}setPage(1);}}>Orders</button></th><th><button type="button" onClick={()=>{if(sort==="cases")setAscending(v=>!v);else{setSort("cases");setAscending(false);}setPage(1);}}>Cases ordered</button></th><th>Assignment</th></tr></thead>
         <tbody>{visible.map(a=><tr key={a.id}>
           <td>{a.name}{a.locationName&&a.locationName!==a.name&&<small> · {a.locationName}</small>}</td>
           <td>{[a.streetAddress,a.location,a.postalCode].filter(Boolean).join(" · ")}</td>
           <td>{(contacts.get(a.id)??[]).join("; ")||"Not recorded"}</td>
-          <td>{a.stage}</td>
-          <td>{canClaimUnassignedProspect(currentUser,a)?<button type="button" disabled={Boolean(busy)} onClick={()=>void claim(a)}>{busy===a.id?"Claiming…":"Claim for myself"}</button>:<button type="button" onClick={()=>navigateToRoute((leadStage(a)?"/crm/leads/":"/sales/customers/")+encodeURIComponent(a.id))}>Review record</button>}</td>
+          <td>{accountLifecycle(lifecycle,a.id).stage}</td><td>{accountLifecycle(lifecycle,a.id).orderCount}</td><td>{accountLifecycle(lifecycle,a.id).totalCases}</td>
+          <td>{accountLifecycle(lifecycle,a.id).stage==="Prospect"&&canClaimUnassignedProspect(currentUser,a)?<button type="button" disabled={Boolean(busy)} onClick={()=>void claim(a)}>{busy===a.id?"Claiming…":"Claim for myself"}</button>:<button type="button" onClick={()=>navigateToRoute((leadStage(a)&&accountLifecycle(lifecycle,a.id).stage==="Prospect"?"/crm/leads/":"/sales/customers/")+encodeURIComponent(a.id))}>Review record</button>}</td>
         </tr>)}</tbody></table></div>
       {!records.length&&<p className="prototype-empty">No unclaimed records match this view.</p>}
       <div className="prototype-controls"><button type="button" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Previous</button><span>Page {currentPage} of {totalPages}</span><button type="button" disabled={currentPage>=totalPages} onClick={()=>setPage(currentPage+1)}>Next</button></div>

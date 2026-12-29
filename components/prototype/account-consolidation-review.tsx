@@ -11,6 +11,8 @@ import {momentumStorage} from "../../lib/persistence";
 import {useRuntimeMode} from "../../lib/runtime-mode";
 import {useFirebaseSessionOptional} from "../../lib/firebase-session-context";
 import {navigateToRoute} from "../../lib/navigation-store";
+import {accountLifecycle,accountLifecycleIndex} from "../../lib/crm-account-lifecycle";
+import {acquisitionBonusConsolidationHolds} from "../../lib/acquisition-bonus-consolidation";
 import {consolidationCandidates,manualConsolidationCandidate,toggleSelectedAccountId} from "../../lib/account-consolidation-review";
 
 export function AccountConsolidationReview(){
@@ -31,6 +33,8 @@ export function AccountConsolidationReview(){
   const [reviewSort,setReviewSort]=useState<"name"|"address"|"rep"|"parent"|"orders">("name");
   const [reviewAscending,setReviewAscending]=useState(true);
   const candidates=useMemo(()=>consolidationCandidates(data.accounts),[data.accounts]);
+  const history=useMemo(()=>accountLifecycleIndex(data.orders),[data.orders]);
+  const bonusHolds=useMemo(()=>currentUser?.role==="Administrator"?acquisitionBonusConsolidationHolds(data):[],[data,currentUser?.role]);
   const selected=useMemo(()=>manualConsolidationCandidate(data.accounts,selectedIds),[data.accounts,selectedIds]);
   if(currentUser?.role!=="Administrator")return <div className="prototype-empty">Administrator authorization required.</div>;
 
@@ -42,14 +46,14 @@ export function AccountConsolidationReview(){
     .sort((a,b)=>a.name.localeCompare(b.name)||a.location.localeCompare(b.location)||a.id.localeCompare(b.id));
   const selectedSet=new Set(selectedIds);
   const selectedAccounts=data.accounts.filter(a=>selectedSet.has(a.id));
-  const linked=selected?selected.locations.reduce((n,a)=>n+data.orders.filter(o=>o.accountId===a.id&&!o.testOnly).length,0):0;
+  const linked=selected?selected.locations.reduce((n,a)=>n+accountLifecycle(history,a.id).orderCount,0):0;
   const existingParents=(data.customers??[]).filter(c=>selected?.existingCustomerIds.includes(c.id));
   const selectedForDisplay=[...(selected?.locations??[])].sort((a,b)=>{
     const field=(record:typeof a):string|number=>{
       if(reviewSort==="address")return [record.streetAddress,record.location,record.postalCode].join(" ");
       if(reviewSort==="rep")return data.users.find(u=>u.id===record.ownerId)?.name??"Unassigned";
       if(reviewSort==="parent")return record.customerId??"Not linked";
-      if(reviewSort==="orders")return data.orders.filter(order=>order.accountId===record.id&&!order.testOnly).length;
+      if(reviewSort==="orders")return accountLifecycle(history,record.id).orderCount;
       return record.name;
     };
     const x=field(a),y=field(b),comparison=typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y),undefined,{numeric:true});
@@ -95,6 +99,7 @@ export function AccountConsolidationReview(){
       <article><AlertTriangle size={18}/><small>Selected-group warnings</small><strong>{selected?.conflicts.length??0}</strong></article>
     </div>
 
+    {bonusHolds.length>0&&<section className="prototype-panel"><h2>Acquisition bonus identity holds</h2><p className="prototype-note">Review flagged records before approving bonuses. A flag is not proof that two businesses are the same legal customer.</p><div className="prototype-candidate-list">{bonusHolds.map((hold,index)=><button type="button" className="prototype-candidate-choice" key={index} onClick={()=>choose(hold.accountIds)}><strong>{[...new Set(hold.accountIds)].map(id=>data.accounts.find(a=>a.id===id)?.name??id).join(" / ")}</strong><span>{hold.reason} · {hold.evidence}</span><span>Review source accounts</span></button>)}</div></section>}
     <section className="prototype-panel">
       <h2>1. Select accounts yourself</h2>
       <p className="prototype-note">Name similarity is not required. Search any word, address, ZIP or contact and select records individually. Selections stay in your review even when you change the search.</p>
@@ -152,7 +157,7 @@ export function AccountConsolidationReview(){
             <td>{a.streetAddress||"Not recorded"} · {a.location} · {a.postalCode||"ZIP missing"}</td>
             <td>{data.users.find(u=>u.id===a.ownerId)?.name??"Unassigned"}</td>
             <td>{a.customerId??"Not linked"}</td>
-            <td>{data.orders.filter(o=>o.accountId===a.id&&!o.testOnly).length}</td>
+            <td>{accountLifecycle(history,a.id).orderCount}</td>
           </tr>)}</tbody>
         </table></div>
         <div className="prototype-controls">
