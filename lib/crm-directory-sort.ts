@@ -7,7 +7,7 @@ import type {Account} from "./types";
 export type DirectorySortValue=string|number|boolean|null|undefined;
 export type DirectorySortType="natural"|"text"|"date"|"number"|"boolean"|"postal"|"stage";
 export type AccountDirectorySort="name"|"location"|"contactName"|"stage"|"postalCode"|"ownerId"|"nextActionDate";
-const stages:ReadonlyArray<Account["stage"]>=["Prospect","Qualified","Sampled","Opening order","Placed","Reordered","At risk"];
+const stages:readonly string[]=["Prospect","Qualified","Sampled","Opening order","Placed","Reordered","At risk","Customer","Inactive"];
 const collator=new Intl.Collator("en-US",{numeric:true,sensitivity:"base",ignorePunctuation:false});
 const textCollator=new Intl.Collator("en-US",{numeric:false,sensitivity:"base"});
 
@@ -43,10 +43,12 @@ export function compareDirectoryValues(
 export function sortAccountsDirectory(
   records:readonly Account[],field:AccountDirectorySort,
   ascending:boolean,repNames:ReadonlyMap<string,string>,
+  lifecycleStage?:(id:string)=>string,
 ):Account[]{
   const type:DirectorySortType=field==="nextActionDate"?"date":field==="postalCode"?"postal":field==="stage"?"stage":"natural";
   const value=(account:Account):DirectorySortValue=>{
     if(field==="ownerId")return repNames.get(account.ownerId)??null;
+    if(field==="stage"&&lifecycleStage)return lifecycleStage(account.id);
     return account[field]??null;
   };
   return [...records].sort((a,b)=>compareDirectoryValues(value(a),value(b),type,ascending,a.id,b.id));

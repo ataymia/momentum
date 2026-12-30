@@ -1,3 +1,4 @@
+import {acquisitionBonusHeldAccountIds} from "./acquisition-bonus-consolidation";
 import { canManageUser } from "./access";
 import type { CommerceState } from "./commerce-engine";
 import { collectedCashFacts, resolvedPaidOrderFacts } from "./commercial-source";
@@ -181,16 +182,11 @@ export function managerWeeklyMetrics(state:PerformanceState,data:WorkspaceData,m
   return{completedAppointments:totals.reduce((s,m)=>s+m.completedAppointments,0),paidCases:totals.reduce((s,m)=>s+m.paidCases,0),paidOrders:totals.reduce((s,m)=>s+m.paidOrders,0),newPaidAccounts:totals.reduce((s,m)=>s+m.newPaidAccounts,0),collectedRevenue:totals.reduce((s,m)=>s+m.collectedRevenue,0),repReportsExpected:expected,repReportsSubmitted:submitted,sourceUserIds,sourceAppointmentIds:totals.flatMap((m)=>m.sourceAppointmentIds),sourceOrderIds:totals.flatMap((m)=>m.sourceOrderIds)};
 }
 
-function bonusEarnedAt(data:WorkspaceData,signal:ReturnType<typeof evaluateSalesRepAccountBonuses>[number]){
-  if(signal.status!=="Earned")return undefined;
-  const evidence=data.orders.filter((order)=>signal.evidenceOrderIds.includes(order.id)&&order.paymentStatus==="Paid").sort((a,b)=>orderDate(a).localeCompare(orderDate(b)));
-  if(signal.milestone==="Opening order")return evidence[0]?orderDate(evidence[0]):undefined;
-  let total=0;for(const order of evidence){if(!Number.isFinite(order.cases)||order.cases<=0)continue;total+=order.cases;if(total>=signal.thresholdCases)return orderDate(order);}return undefined;
-}
 
 export function monthlyBonusTracker(data:WorkspaceData,userId:string,anchor=today()){
   const range=periodRange("Monthly",anchor);const asOf=range.end<today()?new Date(`${range.end}T12:00:00-07:00`):new Date();const signals=evaluateSalesRepAccountBonuses(data,asOf).filter((signal)=>signal.repId===userId);
-  const earned=signals.map((signal)=>({signal,earnedAt:bonusEarnedAt(data,signal)})).filter((item)=>item.earnedAt&&inRange(item.earnedAt,range.start,range.end));
+  const held=acquisitionBonusHeldAccountIds(data);
+  const earned=signals.filter(signal=>!held.has(signal.accountId)).map((signal)=>({signal,earnedAt:signal.earnedDate})).filter((item)=>item.earnedAt&&inRange(item.earnedAt,range.start,range.end));
   const pending=signals.filter((signal)=>["Tracking","Awaiting payment"].includes(signal.status)&&signal.windowStart&&inRange(signal.windowStart,range.start,range.end));
   return{...range,earnedAmount:earned.reduce((sum,item)=>sum+item.signal.amount,0),earned,pending,potentialAmount:pending.reduce((sum,item)=>sum+item.amount,0)};
 }

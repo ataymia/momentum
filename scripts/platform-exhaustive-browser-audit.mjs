@@ -134,7 +134,8 @@ try{
   ["/","Workspace Home"],
   ["/crm/leads","CRM Leads"],
   ["/crm/deals","CRM Deals"],
-  ["/sales/customers","Customer Accounts"],
+  ["/sales/customers","Accounts"],
+  ["/crm/customers","Customers"],
   ["/sales/orders","Sales Orders"],
   ["/sales/invoices","Invoices"],
   ["/items","Item Catalog"],
@@ -192,6 +193,22 @@ try{
    await goto("/sales/customers");
    const rep=page.getByLabel("Filter accounts by representative");assert(await rep.isVisible());
    const opts=await rep.locator("option").count();assert(opts>=1);
+ });
+ await recordInteraction("CRM Customers directory searches, sorts, and opens the original account",async()=>{
+   await goto("/crm/customers");
+   assert(await page.getByRole("heading",{name:"Customers",exact:true}).isVisible());
+   const q=page.getByRole("searchbox",{name:"Search customers"});
+   await q.fill("unlikely_customer_audit_7f2");
+   assert(await page.getByText("No customers match the current filters.").isVisible());
+   await page.getByRole("button",{name:"Clear filters"}).click();
+   await page.getByRole("button",{name:"Sort customers by Orders"}).click();
+   const head=page.getByRole("button",{name:"Sort customers by Orders"}).locator("xpath=..");
+   assert.equal(await head.getAttribute("aria-sort"),"ascending");
+   await page.getByRole("button",{name:"Sort customers by Orders"}).click();
+   assert.equal(await head.getAttribute("aria-sort"),"descending");
+   const record=page.locator('table tbody a[href*="/sales/customers/"]').first();
+   await record.waitFor({timeout:10000});await record.click();
+   assert.match(new URL(page.url()).pathname,/^\/sales\/customers\/[^/]+$/);
  });
  await recordInteraction("CRM Deals to new record via direct navigation",async()=>{
    await goto("/crm/deals/new");const state=await inspect();

@@ -9,6 +9,7 @@ import {navigateToRoute} from "../lib/navigation-store";
 import {useCommerce} from "../lib/commerce-context";
 import {useCrm} from "../lib/crm-context";
 import type {PageKey} from "../lib/types";
+import {accountLifecycle,accountLifecycleIndex} from "../lib/crm-account-lifecycle";
 import {useWorkspace} from "../lib/workspace-context";
 import {Modal} from "./ui";
 
@@ -25,7 +26,8 @@ export function GlobalSearchModal({onClose}:{onClose:()=>void}){
   const normalized = query.trim().toLowerCase(); const searchResults: SearchResult[] = [];
   if (normalized) {
     const accountIds = new Set(scope.accounts.map((account) => account.id));
-    for (const account of scope.accounts.filter((account) => [account.name, account.locationName, account.location, account.streetAddress, account.contactName, account.phone, account.email, account.channel].join(" ").toLowerCase().includes(normalized)).slice(0, 6)) searchResults.push({ id: `account-${account.id}`, recordId: account.id, type: "Location", title: account.locationName ?? account.name, detail: `${account.location} · ${account.stage}`, page: "accounts", focus: account.id, icon: "location" });
+    const lifecycle=accountLifecycleIndex(scope.orders);
+    for (const account of scope.accounts.filter((account) => [account.name, account.locationName, account.location, account.streetAddress, account.contactName, account.phone, account.email, account.channel].join(" ").toLowerCase().includes(normalized)).slice(0, 6)) searchResults.push({ id: `account-${account.id}`, recordId: account.id, type: "Location", title: account.locationName ?? account.name, detail: `${account.location} · ${accountLifecycle(lifecycle,account.id).stage}`, page: "accounts", focus: account.id, icon: "location" });
     for (const contact of crm.contacts.filter((contact) => !contact.locationId || accountIds.has(contact.locationId)).filter((contact) => [contact.name, contact.role, contact.email, contact.phone, contact.decisionRole].join(" ").toLowerCase().includes(normalized)).slice(0, 5)) searchResults.push({ id: `contact-${contact.id}`, recordId: contact.id, type: "Contact", title: contact.name, detail: `${contact.role}${contact.phone ? ` · ${contact.phone}` : ""}`, page: "accounts", focus: contact.locationId, icon: "person" });
     for (const order of scope.orders.filter((order) => { const account = scope.accounts.find((item) => item.id === order.accountId); const placedBy=data.users.find((user)=>user.id===order.ownerId); return `${order.number} ${account?.name ?? ""} ${account?.locationName ?? ""} ${placedBy?.name??order.ownerId}`.toLowerCase().includes(normalized); }).slice(0, 5)) { const placedBy=data.users.find((user)=>user.id===order.ownerId); searchResults.push({ id: `order-${order.id}`, recordId: order.id, type: "Order", title: order.number, detail: `${order.cases} cases · ${order.status} · Placed by ${placedBy?.name??order.ownerId}`, page: "orders", focus: order.id, icon: "order" }); }
     for (const appointment of scope.appointments.filter((item) => { const account = scope.accounts.find((account) => account.id === item.accountId); return [item.type, item.objective, item.date, item.startTime, item.location, account?.name].join(" ").toLowerCase().includes(normalized); }).slice(0, 5)) searchResults.push({ id: `appointment-${appointment.id}`, recordId: appointment.id, type: "Appointment", title: appointment.type, detail: `${appointment.date} ${appointment.startTime} · ${appointment.status}`, page: "dispatch", focus: appointment.id, icon: "calendar" });

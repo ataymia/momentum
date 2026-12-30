@@ -1,4 +1,5 @@
 import { addCalendarDays, arizonaDateKey } from "./date-time";
+import {commercialOrderCases,commercialOrderDate} from "./crm-account-lifecycle";
 import {orderQualifyingPaidDate} from "./bonus-engine";
 import type { Account, PricingTier, WorkspaceData } from "./types";
 
@@ -31,17 +32,17 @@ export type AccountHealthSnapshot = {
 
 export function accountHealthSnapshot(data: WorkspaceData, account: Account, asOf = new Date()): AccountHealthSnapshot {
   const asOfKey = arizonaDateKey(asOf);
-  const orders = data.orders.filter((order) => order.accountId === account.id && !order.testOnly && order.status !== "Cancelled")
+  const orders = data.orders.filter((order) => order.accountId === account.id && commercialOrderCases(order)>0 && Boolean(commercialOrderDate(order.placedAt)&&commercialOrderDate(order.placedAt)!<=asOfKey))
     .sort((a,b)=>a.placedAt.localeCompare(b.placedAt)||a.id.localeCompare(b.id));
   // "Paid" is a UI/display status, not proof of collected cash. Settlement evidence is authoritative.
   const paid = orders.map(order=>({order,settledAt:orderQualifyingPaidDate(data,order)}))
     .filter((entry):entry is {order:typeof orders[number];settledAt:string}=>Boolean(entry.settledAt&&entry.settledAt<=asOfKey))
     .sort((a,b)=>a.settledAt.localeCompare(b.settledAt)||a.order.id.localeCompare(b.order.id));
-  const lastOrderDate=orders.at(-1)?.placedAt.slice(0,10);
+  const lastOrderDate=orders.length?commercialOrderDate(orders.at(-1)!.placedAt):undefined;
   const lastPaidOrderDate=paid.at(-1)?.settledAt;
   const rollingStart=addCalendarDays(asOfKey,-90);
   const rollingPaid=paid.filter(entry=>entry.settledAt>rollingStart&&entry.settledAt<=asOfKey);
-  const rolling90PaidCases = rollingPaid.reduce((sum, entry) => sum + entry.order.cases, 0);
+  const rolling90PaidCases = rollingPaid.reduce((sum, entry) => sum + commercialOrderCases(entry.order), 0);
   const tier = account.pricingTier;
   return {
     accountId: account.id,

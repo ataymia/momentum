@@ -10,7 +10,7 @@ if(!process.env.FIRESTORE_EMULATOR_HOST)
 const app=initializeApp({projectId:"momentum-rules-test"});
 const db=getFirestore(app);
 const {createTrustedCrmAccount}=require("../lib/trusted-account-creation.js");
-const {updateTrustedCustomerContacts,CustomerContactUpdateError}=
+const {updateTrustedCustomerContacts,updateTrustedLocationContacts,CustomerContactUpdateError}=
  require("../lib/trusted-customer-contact.js");
 const suffix=randomUUID().replaceAll("-","").slice(0,14);
 const admin="crm-contact-admin-"+suffix;
@@ -132,4 +132,36 @@ test("R18 contact updates: full source revision, strict group scope, clean audit
  const verified=(await customersRef.get()).data().items.find(c=>c.id===groupId);
  assert.equal(verified.onboardingPackageStatus,"Complete");
  assert.equal(verified.billingEmail,"verified-contacts@example.test");
+});
+
+test("assigned reps can update their own contacts, but cannot edit another location, shared billing, identity, or payment evidence",async()=>{
+ const accountsRef=db.doc("domains/workspace/fields/accounts");
+ const customersRef=db.doc("domains/workspace/fields/customers");
+ const own=await createTrustedCrmAccount(rep,{...account,name:"Rep owned "+suffix,legalBusinessName:"Rep owned "+suffix,customerName:"Rep owned "+suffix,streetAddress:"901 Synthetic Ave"},"ownCreate"+key);
+ const row=(await accountsRef.get()).data().items.find(a=>a.id===own.accountId);
+ const billing={accountId:row.id,customerId:row.customerId,expectedRevision:0,patch:{billingEmail:"rep-owned@example.test"}};
+ const saved=await updateTrustedCustomerContacts(rep,billing,"ownBill"+key);
+ assert.equal(saved.revision,1);
+ assert.equal((await customersRef.get()).data().items.find(a=>a.id===row.customerId).billingEmail,"rep-owned@example.test");
+ await rejected(updateTrustedCustomerContacts(outsider,{...billing,expectedRevision:1},"otherBill"+key),403);
+ const location={accountId:row.id,expected:{contactName:row.contactName},patch:{contactName:"Updated location buyer"}};
+ const result=await updateTrustedLocationContacts(rep,location,"ownLoc"+key);
+ assert.equal(result.replayed,false);
+ assert.equal((await updateTrustedLocationContacts(rep,location,"ownLoc"+key)).replayed,true);
+ await rejected(updateTrustedLocationContacts(rep,location,"staleLoc"+key),409);
+ await rejected(updateTrustedLocationContacts(outsider,location,"otherLoc"+key),403);
+ await rejected(updateTrustedLocationContacts(suspended,location,"suspendedLoc"+key),403);
+ for(const field of ["ownerId","customerId","streetAddress","pricingTier","lifetimeCases","stage","name"]){
+  await rejected(updateTrustedLocationContacts(rep,{accountId:row.id,expected:{[field]:""},patch:{[field]:"forged"}},"forged"+field+key),400);
+ }
+ const after=(await accountsRef.get()).data().items.find(a=>a.id===row.id);
+ assert.equal(after.contactName,"Updated location buyer");
+ for(const field of ["ownerId","customerId","streetAddress","stage","lifetimeCases","createdByUid"])assert.equal(after[field],row[field]);
+ const audit=(await db.doc("accountProfileEditEvents/"+result.eventId).get()).data();
+ assert.equal(audit.actorUid,rep);
+ assert.deepEqual(audit.changedKeys,["contactName"]);
+ await accountsRef.set({items:[...(await accountsRef.get()).data().items,{...row,id:"shared-"+suffix,ownerId:outsider}]});
+ await rejected(updateTrustedCustomerContacts(rep,{...billing,expectedRevision:1,patch:{billingPhone:"6025550198"}},"sharedBill"+key),403);
+ const ownShared=await updateTrustedLocationContacts(rep,{accountId:row.id,expected:{contactName:"Updated location buyer"},patch:{contactName:"Own location only"}},"sharedLoc"+key);
+ assert(ownShared.eventId);
 });

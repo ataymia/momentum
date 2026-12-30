@@ -42,7 +42,8 @@ export const MENU_GROUPS: MenuGroup[] = [
   { label: "Sales & CRM", entries: [
     { label: "Leads", path: "/crm/leads", permission: "accounts", state: "prototype" },
     { label: "Contacts", path: "/crm/contacts", permission: "accounts", state: "prototype" },
-    { label: "Accounts / Customers", path: "/sales/customers", permission: "accounts", state: "prototype" },
+    { label: "Accounts", path: "/sales/customers", permission: "accounts", state: "prototype" },
+    { label: "Customers", path: "/crm/customers", permission: "accounts", state: "prototype" },
     { label: "Unclaimed CRM", path: "/crm/unclaimed", permission: "accounts", state: "prototype" },
     { label: "Quick Visits", path: "/crm/quick-visit", permission: "quickVisit", state: "prototype" },
     { label: "Account Setup", path: "/crm/account-setup", permission: "accountSetup", state: "prototype" },

@@ -11,12 +11,12 @@ test("account setup is an independent route, not the legacy embedded form",()=>{
  assert.match(source(),/updateCustomerCommercial\(customer\.id,patch\)/);
  assert.match(source(),/validateTaxIdentity\(identity\)/);
 });
-test("account setup requires authorized manager or Administrator for connected contact writes and never allows customers",()=>{
+test("account setup requires authorized account owner or leadership for connected contact writes and never allows customers",()=>{
  const src=source();
  assert.match(src,/runtime\.isDemo&&momentumStorage\.mode\(\)==="local"/);
  assert.match(src,/currentUser\.role==="Customer"/);
  assert.match(src,/connectedContactEdit=Boolean\(!runtime\.isDemo&&firebase\?\.session&&currentUser&&/);
- assert.match(src,/\["Administrator","Sales Manager"\]\.includes\(currentUser\.role\)/);
+ assert.match(src,/currentUser\.role==="Sales Representative"&&ownBillingGroup/);
  assert.match(src,/if\(!canEditContacts\|\|!customer\|\|!account\|\|savingExisting\)/);
  assert.match(src,/if\(!canEdit\)/);
  assert.match(src,/saveConnectedCustomerContacts\(firebase\.session,payload,pendingContactRequest\.current\.id\)/);
@@ -52,7 +52,7 @@ test("new-account hydration cannot fall back to editing an unrelated existing cu
   assert.doesNotMatch(src,/scope\.accounts\.find\(a=>a\.id===accountId\)\|\|scope\.accounts\[0\]/);
 });
 
-test("connected prospect creation includes active sales representatives while billing-contact editing stays management-only",()=>{
+test("connected prospect creation includes active sales representatives while billing-contact editing is scoped to the owned group",()=>{
  const src=source();
  assert.match(src,/connectedCreate=Boolean/);
  assert.match(src,/\["Administrator","Sales Manager","Sales Representative"\]\.includes\(currentUser\.role\)/);

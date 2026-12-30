@@ -1,4 +1,4 @@
-import { evaluateSalesRepAccountBonuses, orderQualifyingPaidDate, type BonusMilestone } from "./bonus-engine";
+import { evaluateSalesRepAccountBonuses, type BonusMilestone } from "./bonus-engine";
 import {acquisitionBonusHeldAccountIds} from "./acquisition-bonus-consolidation";
 import { arizonaDateKey, isValidCalendarDateKey } from "./date-time";
 import { activeBenefitEnrollments, activeCompensation, type HCMState } from "./hcm-engine";
@@ -219,30 +219,18 @@ export function invalidBonusSourcesForRun(run: PayRun, data: WorkspaceData) {
   return [...new Set(run.lines.flatMap((line) => line.sourceBonusIds).filter((bonusId) => !currentlyEarned.has(bonusId)))];
 }
 
-export function bonusEarnedDate(data: WorkspaceData, signal: BonusMilestone) {
-  if (signal.status !== "Earned") return undefined;
-  const evidence = signal.evidenceOrderIds
-    .map((orderId) => data.orders.find((order) => order.id === orderId))
-    .filter((order): order is WorkspaceData["orders"][number] => Boolean(order && orderQualifyingPaidDate(data, order)))
-    .sort((a, b) => (orderQualifyingPaidDate(data, a) ?? a.placedAt).localeCompare(orderQualifyingPaidDate(data, b) ?? b.placedAt));
-  if (signal.milestone === "Opening order") return evidence[0] ? orderQualifyingPaidDate(data, evidence[0]) : undefined;
-  let cases = 0;
-  for (const order of evidence) {
-    if (!Number.isFinite(order.cases) || order.cases <= 0) continue;
-    cases += order.cases;
-    if (cases >= signal.thresholdCases) return orderQualifyingPaidDate(data, order);
-  }
-  return undefined;
+export function bonusEarnedDate(_data: WorkspaceData, signal: BonusMilestone) {
+  return signal.status==="Earned"?signal.earnedDate:undefined;
 }
 
-export function earnedBonusesForMonth(state: PayrollState, data: WorkspaceData, month: string) {
+export function earnedBonusesForMonth(state: PayrollState, data: WorkspaceData, month: string, asOf=new Date()) {
   if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month)) return [];
   const used = consumedBonuses(state);
   const held=acquisitionBonusHeldAccountIds(data);
-  return evaluateSalesRepAccountBonuses(data)
+  return evaluateSalesRepAccountBonuses(data,asOf)
     .filter((signal)=>!held.has(signal.accountId))
     .map((signal) => ({ signal, earnedAt: bonusEarnedDate(data, signal) }))
-    .filter((item) => item.earnedAt?.slice(0, 7) === month && !used.has(item.signal.id));
+    .filter((item) => item.earnedAt?.slice(0, 7) === month && !used.has(item.signal.id) && !(item.signal.linkedAccountIds??[]).some(id=>used.has(`bonus-${id}-${item.signal.milestone==="Opening order"?"opening":"sustained"}`)));
 }
 
 export function compensationForPayrollDate(hcm:HCMState,userId:string,date:string){

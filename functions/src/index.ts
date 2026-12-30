@@ -24,7 +24,7 @@ import {submitDeliveryCorrection,approveDeliveryCorrection,closeDeliveryCorrecti
 import {commitSandboxAction,SandboxWorkflowError} from "./sandbox-workflow";
 import {commitTrustedCrmFieldVisit,TrustedCrmVisitError} from "./trusted-crm-field-visit";
 import {createTrustedCrmAccount,TrustedAccountCreationError} from "./trusted-account-creation";
-import {updateTrustedCustomerContacts,CustomerContactUpdateError} from "./trusted-customer-contact";
+import {updateTrustedCustomerContacts,updateTrustedLocationContacts,CustomerContactUpdateError} from "./trusted-customer-contact";
 import {commitTrustedCrmLead,TrustedCrmLeadError} from "./trusted-crm-lead";
 import {saveTrustedCrmContact,TrustedCrmContactError} from "./trusted-crm-contact";
 import {accountComments,CrmCommentError} from "./crm-account-comments";
@@ -1902,7 +1902,7 @@ export const decideHrLeaveRequest=onRequest({cors:true,region:"us-central1"},asy
 /** Transactional Prospect creation: no tax, credit or pricing approvals. */
 /** Connected customer account setup writes only nonbinding billing/AP contacts.
  * Tax IDs, signed legal status, payment terms, financial postings and account
- * ownership are expressly excluded; server verifies active manager group scope.
+ * ownership are expressly excluded; server verifies active employee and wholly owned or managed group scope.
  */
 export const updateCustomerContacts=onRequest({cors:true,region:"us-central1"},async(request,response)=>{
  if(request.method!=="POST"){
@@ -1910,7 +1910,8 @@ export const updateCustomerContacts=onRequest({cors:true,region:"us-central1"},a
  }
  const body=request.body;
  if(!body||typeof body!=="object"||Array.isArray(body)||
-  Object.keys(body).some(key=>!["update","requestId"].includes(key))){
+  Object.keys(body).some(key=>!["update","locationUpdate","requestId"].includes(key))||
+  (("update" in body)===("locationUpdate" in body))){
   json(response,400,{ok:false,message:"Invalid connected contact request."});return;
  }
  const authorization=request.headers.authorization??"";
@@ -1920,7 +1921,8 @@ export const updateCustomerContacts=onRequest({cors:true,region:"us-central1"},a
  try{actor=(await getAuth().verifyIdToken(token,true)).uid;}
  catch{json(response,401,{ok:false,message:"Session expired."});return;}
  try{
-  const receipt=await updateTrustedCustomerContacts(actor,body.update,body.requestId);
+  const receipt="locationUpdate" in body?await updateTrustedLocationContacts(actor,body.locationUpdate,body.requestId):
+    await updateTrustedCustomerContacts(actor,body.update,body.requestId);
   json(response,200,{ok:true,...receipt});
  }catch(error){
   if(error instanceof CustomerContactUpdateError){

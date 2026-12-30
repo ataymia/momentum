@@ -9,9 +9,9 @@ export const contactExportColumns=["contact","business","role","email","phone","
 export const inventoryExportColumns=["lot","product","storage","bestBy","onHand","reserved","available","status"] as const;
 export const customerDeliveryColumns=["order","placed","status","cases","payment"] as const;
 
-export function accountExportRows(accounts:readonly Account[],userNames:ReadonlyMap<string,string>){
+export function accountExportRows(accounts:readonly Account[],userNames:ReadonlyMap<string,string>,lifecycleStage?:(id:string)=>string){
   return accounts.map(a=>({
-    business:a.name,location:a.location,contact:a.contactName,stage:a.stage,
+    business:a.name,location:a.location,contact:a.contactName,stage:lifecycleStage?.(a.id)??a.stage,
     zip:a.postalCode??"",assignedRep:userNames.get(a.ownerId)??"Unassigned",
     nextAction:a.nextActionDate??"",
   }));

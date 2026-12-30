@@ -53,7 +53,7 @@ export function accountBonusProgress(
     if (filters.repId && filters.repId !== "all" && filters.repId !== repId) continue;
     if (filters.status && filters.status !== group.opening.status && filters.status !== group.sustained.status) continue;
     const accountName = filters.accountNames?.get(accountId) ?? accountId;
-    if (search && !accountName.toLowerCase().includes(search)) continue;
+    if (search && ![accountName,...(group.opening.linkedAccountIds??[]).map(id=>filters.accountNames?.get(id)??id)].some(name=>name.toLowerCase().includes(search))) continue;
     const settledCases = Number.isFinite(group.sustained.observedCases)
       ? Math.max(0, group.sustained.observedCases) : 0;
     const targetCases = group.sustained.thresholdCases;

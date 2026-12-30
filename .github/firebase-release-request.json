@@ -1,6 +1,6 @@
 {
   "approved": true,
-  "requestId": "gps-retention-40d-20261228-01",
+  "requestId": "crm-customer-contact-20261230-01",
   "target": "selected-functions",
-  "functionNames": "workforceMidnightAndRouteRetention"
+  "functionNames": "updateCustomerContacts"
 }
