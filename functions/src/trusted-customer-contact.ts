@@ -243,7 +243,8 @@ export async function updateTrustedLocationContacts(actorUid:string,raw:unknown,
  if(!keys.length||keys.length!==Object.keys(raw.expected).length||
   keys.some(k=>!locationFields.includes(k as LocationField)||typeof (raw.expected as Row)[k]!=="string"))
   throw new CustomerContactUpdateError(400,"Only location contact fields may be changed.");
- const patch:Row={},expected:Row={};
+ const patch:Row={};
+ const expected:Row={};
  for(const key of keys.sort()){
   const value=raw.patch[key];
   if(typeof value!=="string"||value.length>160||/[\u0000-\u001F\u007F]/.test(value))
@@ -266,7 +267,8 @@ export async function updateTrustedLocationContacts(actorUid:string,raw:unknown,
   const [actorSnap,accountsSnap,commercialSnap,activitiesSnap,oldKey]=await Promise.all([
    tx.get(db.doc("userAccess/"+actorUid)),tx.get(accountsRef),tx.get(commercialRef),tx.get(activitiesRef),tx.get(keyRef),
   ]);
-  const actor=actorSnap.data(),role=str(actor?.role);
+  const actor=actorSnap.data();
+  const role=str(actor?.role);
   const accounts=rows(accountsSnap.data());
   const account=accounts.find(row=>str(row.id)===accountId);
   if(str(actor?.accountState)!=="Active"||!["Administrator","Sales Manager","Sales Representative"].includes(role))
@@ -298,7 +300,8 @@ export async function updateTrustedLocationContacts(actorUid:string,raw:unknown,
   const changed=keys.filter(key=>str(current[key])!==patch[key]);
   if(!changed.length)throw new CustomerContactUpdateError(409,"No new location contact changes to save.");
   const change=Object.fromEntries(changed.map(key=>[key,patch[key]]));
-  const now=new Date().toISOString(),eventId="location-contact-"+randomUUID();
+  const now=new Date().toISOString();
+  const eventId="location-contact-"+randomUUID();
   const nextAccounts={items:accounts.map(row=>str(row.id)===accountId?{...row,...change}:row)};
   const nextActivities={items:[{id:eventId,accountId,userId:actorUid,type:"note",
    title:"Location contact updated",detail:"Updated "+changed.join(", ")+".",at:now},...rows(activitiesSnap.data())]};
