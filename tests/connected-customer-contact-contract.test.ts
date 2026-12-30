@@ -11,7 +11,8 @@ test("connected customer setup has a true source write, revision and readback; s
  const rules=load("firestore.rules");
  const generator=load("scripts/generate-firestore-rules.ts");
  assert(server.includes("updateTrustedCustomerContacts"));
- assert(server.includes('["Administrator","Sales Manager"]'));
+ assert(server.includes('["Administrator","Sales Manager","Sales Representative"]'));
+ assert(server.includes("group.some(row=>str(row.ownerId)!==actorUid)"));
  assert(server.includes("expectedRevision"));
  assert(server.includes("contactRevision"));
  assert(server.includes("customerContactUpdateAudit/"));

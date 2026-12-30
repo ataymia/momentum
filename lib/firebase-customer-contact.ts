@@ -43,14 +43,38 @@ export async function saveConnectedCustomerContacts(
  let readbackVerified=false;
  try{
   const snap=await getFirestoreSnapshot<{
-   items?:Array<{id?:string;contactRevision?:number;contactUpdatedBy?:string}>;
+   items?:Array<{id?:string;contactRevision?:number;contactUpdatedBy?:string}&Record<string,unknown>>;
   }>("domains/workspace/fields/customers");
   readbackVerified=Boolean(snap.exists&&snap.data?.items?.some(row=>
-   row.id===input.customerId&&row.contactRevision===data.revision));
+   row.id===input.customerId&&row.contactRevision===data.revision&&Object.entries(input.patch).every(([key,value])=>row[key]===value)));
  }catch{
   // A server receipt is not a substitute for connected source readback.
  }
  return{accountId:input.accountId,customerId:input.customerId,
   revision:data.revision!,updatedAt:data.updatedAt,
   replayed:Boolean(data.replayed),readbackVerified};
+}
+
+export const LOCATION_CONTACT_FIELDS=["locationName","contactName","contactRole","phone","mobilePhone","fax","email"] as const;
+export type LocationContactField=typeof LOCATION_CONTACT_FIELDS[number];
+export type LocationContactValues=Partial<Record<LocationContactField,string>>;
+export type ConnectedLocationUpdate={accountId:string;expected:LocationContactValues;patch:LocationContactValues};
+
+/** Uses the same authenticated contact Function but a distinct location-only
+ * request and audit receipt. A successful response alone is not readback. */
+export async function saveConnectedLocationContacts(
+ session:FirebaseAuthSession,input:ConnectedLocationUpdate,requestId:string,
+):Promise<{readbackVerified:boolean}>{
+ const response=await fetch(firebaseFunctionUrl("updateCustomerContacts"),{
+  method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+session.idToken},
+  body:JSON.stringify({locationUpdate:input,requestId}),
+ });
+ const result=await response.json().catch(()=>null) as {ok?:boolean;accountId?:string;eventId?:string;updatedAt?:string;message?:string}|null;
+ if(!response.ok||result?.ok!==true||result.accountId!==input.accountId||!result.eventId||!result.updatedAt)
+  throw new Error(result?.message??"Location contact update not confirmed. Retry the same request after checking the record.");
+ try{
+  const snapshot=await getFirestoreSnapshot<{items?:Array<Record<string,unknown>>}>("domains/workspace/fields/accounts");
+  const account=snapshot.data?.items?.find(row=>row.id===input.accountId);
+  return{readbackVerified:Boolean(snapshot.exists&&account&&Object.entries(input.patch).every(([key,value])=>account[key]===value))};
+ }catch{return{readbackVerified:false};}
 }

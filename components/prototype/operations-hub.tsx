@@ -25,6 +25,7 @@ import { TerritoryPanel } from "../crm/territory-panel";
 import {SalesUserPicker} from "../crm/sales-user-picker";
 import {CrmLeadCreator} from "./crm-lead-create";
 import {CrmAccountHealth} from "./crm-account-health";
+import {CrmLocationContactEditor} from "./crm-location-contact-editor";
 import {CrmAccountSetup} from "./crm-account-setup";
 import {CrmAccountMap} from "./crm-account-map";
 import {CrmQuickVisit} from "./crm-quick-visit";
@@ -462,6 +463,7 @@ function CustomerRecord({id,section}:{id:string;section:string}){
       <div className="prototype-tiles"><div><small>Accessible locations</small><strong>{locations.length}</strong></div><div><small>Sales orders on record</small><strong>{orders.length}</strong></div></div>
       <h3>Recent activity</h3>{activities.slice(0,8).map(a=><p className="prototype-activity" key={a.id}><strong>{a.title}</strong><span>{a.at.slice(0,10)} • {a.detail}</span></p>)}
       {activities.length===0&&<Empty>No recorded activity.</Empty>}</section></div>}
+    {tab==="overview"&&<CrmLocationContactEditor key={loc.id} account={loc}/>}
     {tab==="comments"&&<CrmCustomerComments account={loc}/> }
     {tab==="transactions"&&<section className="prototype-panel"><h2>Orders & billing transactions</h2><p className="prototype-note">Sales orders, invoiced amounts and settled payment evidence are distinct records. An order is not a paid invoice. Historical entries appear only when linked to an authorized location and a valid source.</p>
       <div className="prototype-controls">

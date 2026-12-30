@@ -29,7 +29,7 @@ export function CrmCustomersDirectory(){
   const pages=Math.max(1,Math.ceil(records.length/pageSize)),currentPage=Math.min(page,pages);
   const visible=records.slice((currentPage-1)*pageSize,currentPage*pageSize);
   const ownerIds=[...new Set(customers.map(r=>r.account.ownerId))].sort((a,b)=>(names.get(a)??"Unassigned").localeCompare(names.get(b)??"Unassigned"));
-  const heading=(field:CustomerSort,label:string)=><th aria-sort={sort===field?(ascending?"ascending":"descending"):"none"}><button type="button" aria-label={"Sort customers by "+label} onClick={()=>{if(sort===field)setAscending(v=>!v);else{setSort(field);setAscending(true);}setPage(1);}}>{label} <ArrowUpDown size={14}/>{sort===field?(ascending?" ↑":" ↓"):""}</button></th>;
+  const heading=(field:CustomerSort,label:string)=><th scope="col" aria-sort={sort===field?(ascending?"ascending":"descending"):"none"}><button type="button" aria-label={"Sort customers by "+label} onClick={()=>{if(sort===field)setAscending(v=>!v);else{setSort(field);setAscending(true);}setPage(1);}}>{label} <ArrowUpDown size={14}/>{sort===field?(ascending?" ↑":" ↓"):""}</button></th>;
   if(!currentUser||!["Administrator","Sales Manager","Sales Representative"].includes(currentUser.role))return <div className="prototype-empty">Employee sales access is required.</div>;
   return <div className="prototype-workspace"><header className="prototype-heading"><h1>Customers</h1><p>Accounts with submitted sales orders, including inactive customers. Open any business to review its existing account profile.</p></header>
     <section className="prototype-panel" aria-label="Customer directory">
@@ -49,7 +49,7 @@ export function CrmCustomersDirectory(){
       </table></div>
       {!records.length&&<div className="prototype-empty">No customers match the current filters.</div>}
       <div className="prototype-controls"><button type="button" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Previous</button><span>Page {currentPage} of {pages}</span><button type="button" disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>Next</button></div>
-      <p className="prototype-note">Stages and counts use sales orders, not payment status. Draft, cancelled and test-only sales are excluded. Inactive begins 90 Arizona calendar days after the last qualifying order.</p>
+      <p className="prototype-note">Stages and counts use sales orders, not payment status. Draft, cancelled and test-only sales are excluded. Inactive begins 90 Arizona calendar days after the last submitted sales order. Even one case counts.</p>
     </section>
   </div>;
 }

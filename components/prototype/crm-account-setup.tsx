@@ -11,6 +11,7 @@ import {saveConnectedCustomerContacts,type ConnectedCustomerContactPatch} from "
 import {momentumStorage} from "../../lib/persistence";
 import {useRuntimeMode} from "../../lib/runtime-mode";
 import {accountLifecycle,accountLifecycleIndex} from "../../lib/crm-account-lifecycle";
+import {CrmLocationContactEditor} from "./crm-location-contact-editor";
 import {useWorkspace} from "../../lib/workspace-context";
 
 const initialDraft:LeadCreateDraft={
@@ -43,8 +44,11 @@ export function CrmAccountSetup(){
   const canEdit=Boolean(currentUser&&["Administrator","Sales Manager","Sales Representative"].includes(currentUser.role)&&runtime.isDemo&&momentumStorage.mode()==="local");
   const connectedCreate=Boolean(!runtime.isDemo&&firebase?.session&&currentUser&&
     ["Administrator","Sales Manager","Sales Representative"].includes(currentUser.role));
-  const connectedContactEdit=Boolean(!runtime.isDemo&&firebase?.session&&currentUser&&
-    ["Administrator","Sales Manager"].includes(currentUser.role));
+  const linkedLocations=data.accounts.filter(a=>a.customerId===customer?.id);
+  const ownBillingGroup=Boolean(account&&customer&&currentUser&&linkedLocations.length&&linkedLocations.every(a=>a.ownerId===currentUser.id));
+  const managerBillingGroup=Boolean(account&&customer&&currentUser&&linkedLocations.length&&linkedLocations.length<=100&&linkedLocations.every(a=>a.ownerId===currentUser.id||data.users.some(u=>u.id===a.ownerId&&u.role==="Sales Representative"&&u.managerId===currentUser.id&&u.team==="Sales"&&u.employmentStatus!=="Separated")));
+  const connectedContactEdit=Boolean(!runtime.isDemo&&firebase?.session&&currentUser&&account&&customer&&
+    (currentUser.role==="Administrator"||(currentUser.role==="Sales Manager"&&managerBillingGroup)||(currentUser.role==="Sales Representative"&&ownBillingGroup)));
   const canEditContacts=canEdit||connectedContactEdit;
   const canCreateNew=canEdit||connectedCreate;
   if(!currentUser||currentUser.role==="Customer")return <div className="prototype-empty">Employee account setup access is required.</div>;
@@ -88,7 +92,7 @@ export function CrmAccountSetup(){
       }
       pendingRequest.current=null;
       setDraft({...initialDraft});setAccountId(receipt.accountId);setMode("existing");
-      setMessage("Account "+receipt.accountId+" confirmed in the connected source. Territory, tax documents, credit and payment terms are NOT approved. Existing-account edits remain read-only.");
+      setMessage("Account "+receipt.accountId+" confirmed in the connected source. Territory, tax documents, credit and payment terms are NOT approved. You can edit ordinary contacts for accounts assigned to you.");
     }catch(error){
       setCreationMessage(error instanceof Error?error.message:"Account creation not confirmed. Check CRM before retrying.");
     }finally{setSavingNew(false);}
@@ -124,7 +128,7 @@ export function CrmAccountSetup(){
           setMessage("Contact update was accepted by the server but current source readback is incomplete. Confirm the record before retrying.");
           return;
         }
-        const refresh=await momentumStorage.refreshKeys(["momentum-demo-workspace-v5"]);
+        const refresh=await momentumStorage.refreshKeys(["momentum-demo-workspace-v5","momentum-commercial-controls-v1"]);
         if(!refresh.ok){
           setMessage("Customer contacts changed in the verified source, but workspace hydration is incomplete. Refresh before another edit.");
           return;
@@ -207,9 +211,10 @@ export function CrmAccountSetup(){
         {scope.accounts.map(a=><option value={a.id} key={a.id}>{a.name} · {a.location}</option>)}</select></label>
         {account&&<button type="button" className="prototype-link" onClick={()=>navigateToRoute("/sales/customers/"+encodeURIComponent(account.id))}>Open customer profile</button>}
       </div>
+      {account&&<CrmLocationContactEditor key={account.id} account={account}/>}
       {!customer||!account?<div className="prototype-empty">Select an account that is linked to an existing customer. No billing identity will be invented.</div>:<>
         <div className="prototype-metrics"><div><small>Parent business</small><strong>{customer.name}</strong></div><div><small>Account stage</small><strong>{accountLifecycle(accountLifecycleIndex(scope.orders),account.id).stage}</strong></div><div><small>Payment terms</small><strong>{customer.paymentTerms??"COD"}</strong></div></div>
-        {!canEditContacts&&<p role="status" className="prototype-note">Connected account setup requires authorized customer leadership access. Tax, credit and verified-document changes remain protected.</p>}
+        {!canEditContacts&&<p role="status" className="prototype-note">Shared billing information can only be edited by the assigned representative for all linked locations or authorized management. Tax, credit and verified-document changes remain protected.</p>}
         <form key={customer.id+"-"+account.id+"-"+(customer.contactRevision??0)} aria-label="Customer account setup" onSubmit={submit}>
           <div className="prototype-columns">
             <label>Legal business name <input required name="legalBusinessName" disabled={!canEdit} defaultValue={customer.legalBusinessName??""}/>{errors.legalBusinessName&&<small role="alert">{errors.legalBusinessName}</small>}</label>

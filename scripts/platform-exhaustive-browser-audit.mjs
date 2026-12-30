@@ -202,7 +202,7 @@ try{
    assert(await page.getByText("No customers match the current filters.").isVisible());
    await page.getByRole("button",{name:"Clear filters"}).click();
    await page.getByRole("button",{name:"Sort customers by Orders"}).click();
-   const head=page.getByRole("columnheader").filter({has:page.getByRole("button",{name:"Sort customers by Orders"})});
+   const head=page.getByRole("button",{name:"Sort customers by Orders"}).locator("xpath=..");
    assert.equal(await head.getAttribute("aria-sort"),"ascending");
    await page.getByRole("button",{name:"Sort customers by Orders"}).click();
    assert.equal(await head.getAttribute("aria-sort"),"descending");

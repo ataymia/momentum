@@ -22,3 +22,23 @@
 - The existing production payroll release gate still disables client-side payroll mutations. The branch tightens source selection and coherent reporting; it does not certify bank settlement nor enable automatic payout. The legacy Paid-plus-settlement timestamp contract remains; final connected payment ledger verification is a separate production readiness dependency. Previously released pay is not changed.
 - Source data completeness and existing customer identity cannot be verified from local fixtures. No production data was read or changed during development. Validate real historical order coverage and review any flagged buildings with an administrator before releasing payments.
 - Preserve the distinctions between lead qualification, account lifecycle, order workflow, collection, and payroll approval. No migration, deployment or main update is part of this branch.
+
+## December 30 release follow-up
+
+- Customer history now recognizes every valid submitted non-test order independent of
+  quantity, payment, and bonus qualification; damaged historical quantities contribute
+  zero cases rather than hiding the customer. Draft/cancelled/explicit QA remain excluded.
+- Connected Account Setup enables billing/AP contact edits for reps only when all
+  locations linked to the shared customer belong to that rep. Shared cross-owner
+  billing requires authorized management. Individual assigned location contacts
+  are editable from Account Setup and the account overview, including shared-company
+  locations without giving access to another rep's location.
+- Location and parent transactions verify active authenticated actors, restrict
+  editable fields, enforce concurrency/idempotency, append audit evidence, and
+  verify source readback. No change to legal identity, address, ownership, payment,
+  orders, incentive thresholds, posted commission or payroll. Address changes
+  remain outside this contact release because they affect territory and acquisition
+  building identity.
+- Firebase release request targets only the existing updateCustomerContacts Function;
+  the previously deployed protected Rules already forbid direct account/customer
+  writes and allow only admins to read immutable edit events. No rules change required.

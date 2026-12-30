@@ -21,6 +21,17 @@ test("order-derived lifecycle ignores stale stage, draft, cancelled and both for
  assert.equal(accountLifecycle(history,"c").stage,"Prospect");
  assert.equal(accountLifecycle(accountLifecycleIndex([order("reactivate","b",{placedAt:"2026-12-30"}),orders[2]],"2026-12-30"),"b").stage,"Customer");
 });
+test("any real submitted order makes a customer independently of payment or bonus qualification",()=>{
+ const tiny=order("small","a",{cases:1,status:"Awaiting approval",paymentStatus:"Not invoiced",paidAt:undefined});
+ const zero=order("legacy-zero","b",{cases:0,status:"Approved",paymentStatus:"Open",paidAt:undefined});
+ const history=accountLifecycleIndex([tiny,zero],"2026-12-30");
+ assert.equal(accountLifecycle(history,"a").stage,"Customer");
+ assert.equal(accountLifecycle(history,"a").orderCount,1);
+ assert.equal(accountLifecycle(history,"a").totalCases,1);
+ assert.equal(accountLifecycle(history,"b").stage,"Customer");
+ assert.equal(accountLifecycle(history,"b").totalCases,0);
+ assert.equal(evaluateSalesRepAccountBonuses(data([account("a")],[tiny]),asOf).some(s=>s.status==="Earned"),false);
+});
 test("customer directory is per location and owner scoped, admins see unassigned historical customers",()=>{
  const accounts=[account("a",{stage:"Prospect",customerId:"shared"}),account("b",{ownerId:"other",stage:"Placed",customerId:"shared"}),account("c",{ownerId:"",stage:"Opening order"}),account("d",{stage:"Reordered",customerId:"shared"})];
  const history=accountLifecycleIndex([order("1","a"),order("2","b"),order("3","c"),order("4","a",{placedAt:"2027-01-01"})],"2027-01-01");

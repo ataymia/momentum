@@ -14,6 +14,11 @@ export function isInternalTestOrder(order:Order):boolean{
   return Boolean(order.testOnly||order.testSkuId||(order.lines?.length?order.lines.every(line=>internalProducts.has(line.product.trim().toLowerCase())):internalProducts.has((order.product??"").trim().toLowerCase())));
 }
 
+/** Customer membership depends on a submitted real order, not a quantity or payment threshold. */
+export function isSubmittedCustomerOrder(order:Order):boolean{
+  return !isInternalTestOrder(order)&&["Awaiting approval","Approved","Allocated","Out for delivery","Delivered","Paid"].includes(order.status);
+}
+
 /** Only actual submitted sales, not drafts, cancellations, internal test drinks or QA.
  * Mixed sellable/test lines do not inflate the case count. Hidden sales still count. */
 export function commercialOrderCases(order:Order):number{
@@ -37,7 +42,7 @@ export function accountLifecycleIndex(orders:readonly Order[],asOf=arizonaDateKe
   const inactiveCutoff=addCalendarDays(asOf,-INACTIVE_AFTER_DAYS);
   for(const order of orders){
     const cases=commercialOrderCases(order),date=commercialOrderDate(order.placedAt);
-    if(!cases||!date||date>asOf||!order.id||!order.accountId||seen.has(order.id))continue;
+    if(!isSubmittedCustomerOrder(order)||!date||date>asOf||!order.id||!order.accountId||seen.has(order.id))continue;
     seen.add(order.id);
     const row=history.get(order.accountId)??{...prospect};
     row.orderCount++;
